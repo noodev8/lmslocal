@@ -28,7 +28,7 @@ real harm. A mismatch is refused with both numbers.
 =======================================================================================================================================
 Request Payload:
 {
-  "audience": "all",                   // string, required - "all" or "competition"
+  "audience": "active",                // string, required - "active", "all" or "competition"
   "competition_id": 210,               // integer, required when audience is "competition"
   "subject": "Scheduled maintenance",  // string, required
   "message": "We will be down...",     // string, required
@@ -69,7 +69,7 @@ Return Codes:
 const express = require('express');
 const { query } = require('../../database');
 const { verifyAdminToken } = require('../../middleware/admin-auth');
-const { findRecipients, queueRecipient, AUDIENCES, SEND_CAP } = require('../../services/broadcast');
+const { findRecipients, queueRecipient, AUDIENCES, isAudience, SEND_CAP } = require('../../services/broadcast');
 const { sendBroadcastEmail } = require('../../services/emailService');
 const { logApiCall } = require('../../utils/apiLogger');
 
@@ -83,8 +83,8 @@ router.post('/', verifyAdminToken, async (req, res) => {
   try {
     const { audience, competition_id, subject, message, test_mode, confirm_count } = req.body;
 
-    if (audience !== AUDIENCES.ALL && audience !== AUDIENCES.COMPETITION) {
-      return res.json({ return_code: 'VALIDATION_ERROR', message: 'audience must be "all" or "competition"' });
+    if (!isAudience(audience)) {
+      return res.json({ return_code: 'VALIDATION_ERROR', message: 'audience must be "active", "all" or "competition"' });
     }
 
     if (audience === AUDIENCES.COMPETITION && !Number.isInteger(competition_id)) {

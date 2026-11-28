@@ -4,7 +4,7 @@
 =======================================================================================================================================
 Admin Broadcast
 =======================================================================================================================================
-Purpose: Write a message and send it to every subscribed account, or to one competition's members.
+Purpose: Write a message and send it to active accounts, every subscribed account, or one competition's members.
 
 A separate screen from /dashboard/emails, and separate routes behind it, because it is a different
 kind of thing. That screen sends an outline email whose recipients AND words both come from the
@@ -23,6 +23,10 @@ need:
   THE SEND CAP, SAID OUT LOUD. Resend allows 100 a day, the platform has more accounts than that,
   so a broadcast to everyone cannot complete in one press. Everyone is queued and the cap is sent
   now; the rest drain later. The screen says how many are waiting rather than implying it is done.
+
+ACTIVE IS THE DEFAULT, not Everyone. Everyone includes accounts last seen a season ago, and old
+addresses are where bounces and complaints come from. Everyone is still one press away for the
+message that is meant for lapsed players. The rule is ACTIVE_MONTHS in services/broadcast.js.
 
 TEST MODE defaults to on at every page load and is not persisted, exactly as on the Emails screen
 and for the same reason: a sticky "off" surviving a refresh is how the whole user base gets mailed
@@ -49,8 +53,26 @@ import {
   SendBroadcastResponse,
 } from '@/lib/api';
 
+const AUDIENCE_OPTIONS: { value: BroadcastAudience; label: string; hint: string }[] = [
+  {
+    value: 'active',
+    label: 'Active',
+    hint: 'Anyone in a running competition, or who signed up, joined or used the site or app in the last 3 months.',
+  },
+  {
+    value: 'all',
+    label: 'Everyone',
+    hint: 'Every account, including people we have not seen for a season or more. Use it when the message is for them.',
+  },
+  {
+    value: 'competition',
+    label: 'One competition',
+    hint: 'The members of one competition.',
+  },
+];
+
 export default function BroadcastPage() {
-  const [audience, setAudience] = useState<BroadcastAudience>('all');
+  const [audience, setAudience] = useState<BroadcastAudience>('active');
   const [competitions, setCompetitions] = useState<AdminCompetition[]>([]);
   const [competitionId, setCompetitionId] = useState<number | null>(null);
 
@@ -168,7 +190,7 @@ export default function BroadcastPage() {
 
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600">
-          A message from us, to everyone or to one competition. Anyone who has unsubscribed from
+          A message from us, to active players, everyone, or one competition. Anyone who has unsubscribed from
           Info is excluded automatically.
         </p>
 
@@ -177,21 +199,21 @@ export default function BroadcastPage() {
           <h2 className="text-sm font-semibold text-slate-900">Who gets it</h2>
 
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setAudience('all')}
-              className={`rounded px-3 py-2 text-sm font-medium ${audience === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
-            >
-              Everyone
-            </button>
-            <button
-              type="button"
-              onClick={() => setAudience('competition')}
-              className={`rounded px-3 py-2 text-sm font-medium ${audience === 'competition' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
-            >
-              One competition
-            </button>
+            {AUDIENCE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setAudience(option.value)}
+                className={`rounded px-3 py-2 text-sm font-medium ${audience === option.value ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
+
+          <p className="mt-2 text-xs text-slate-500">
+            {AUDIENCE_OPTIONS.find((option) => option.value === audience)?.hint}
+          </p>
 
           {audience === 'competition' && (
             <select

@@ -1015,7 +1015,8 @@ export type SendEmailsResponse = ApiResponse & {
   push_failed_count?: number;
 };
 
-export type BroadcastAudience = 'all' | 'competition';
+/* 'active' = involved in the last 3 months or in a running competition (services/broadcast.js). */
+export type BroadcastAudience = 'active' | 'all' | 'competition';
 
 export type BroadcastAudienceResponse = ApiResponse & {
   /* Who would actually be emailed, after opt-outs. */

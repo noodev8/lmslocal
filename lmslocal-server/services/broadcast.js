@@ -12,9 +12,21 @@ NOT in services/emailCatalog.js: the catalog's shape is findCandidates() with no
 bending it to carry operator text would have put a free-text blast behind the same one-click
 button as a pick reminder.
 
-Two audiences:
+Three audiences:
+  ACTIVE       - every account with a real email that has been involved lately, minus opt-outs
   ALL          - every account with a real email, minus opt-outs
   COMPETITION  - the members of one competition, minus opt-outs
+
+ACTIVE was added 2026-11-28 and is the screen's default. Every other email already reaches only
+people in a live competition, so a broadcast to ALL was the one thing still mailing accounts last
+seen a season ago - about 180 of ~590 at the time. Old addresses are where bounces and spam
+complaints come from, and a newsletter from a site you have forgotten is how a complaint starts.
+ALL stays for the message that is FOR lapsed players (the new season is starting); it is a choice
+the operator makes, not the default.
+
+The answer was a narrower audience, not opting those accounts out: an opt-out row records the
+person's own decision (services/emailPreference.js), and writing it for them would also silence
+their welcome emails when they come back next season.
 
 Opt-outs are applied HERE and again at deliver(). Belt and braces on purpose: this is the email
 where ignoring an unsubscribe would be least forgivable, since nothing about it is transactional
@@ -39,13 +51,51 @@ allowance and starve the reminders that actually matter that day.
 */
 const SEND_CAP = Number(process.env.BROADCAST_SEND_CAP || 80);
 
-const AUDIENCES = { ALL: 'all', COMPETITION: 'competition' };
+const AUDIENCES = { ACTIVE: 'active', ALL: 'all', COMPETITION: 'competition' };
+
+const isAudience = (value) => Object.values(AUDIENCES).includes(value);
+
+/*
+How recent "involved lately" has to be for ACTIVE. Three months spans an international break and
+the summer gap between a competition ending and the next one being set up, without reaching back
+into last season.
+*/
+const ACTIVE_MONTHS = 3;
+
+/*
+Involved lately: signed up, used the site or app, or joined a competition within ACTIVE_MONTHS -
+or is in, or organises, a competition that is still running however quiet they have been.
+last_active_at is touched by every authenticated request (middleware/auth.js), so it already
+covers making a pick or a prediction. A running competition is not archived and not COMPLETE, the
+same test every competition email uses for "this game is still going".
+*/
+function activeSql(userAlias) {
+  const since = `NOW() - INTERVAL '${ACTIVE_MONTHS} months'`;
+  return `(
+    GREATEST(${userAlias}.created_at, ${userAlias}.last_active_at) > ${since}
+    OR EXISTS (
+      SELECT 1 FROM competition_user acu
+      WHERE acu.user_id = ${userAlias}.id AND acu.joined_at > ${since}
+    )
+    OR EXISTS (
+      SELECT 1 FROM competition_user acu
+      INNER JOIN competition ac ON ac.id = acu.competition_id
+      WHERE acu.user_id = ${userAlias}.id
+        AND ac.archived_at IS NULL AND ac.status <> 'COMPLETE'
+    )
+    OR EXISTS (
+      SELECT 1 FROM competition ac
+      WHERE ac.organiser_id = ${userAlias}.id
+        AND ac.archived_at IS NULL AND ac.status <> 'COMPLETE'
+    )
+  )`;
+}
 
 /**
  * Who would receive this broadcast.
  *
  * @param {object} params
- * @param {string} params.audience - 'all' or 'competition'
+ * @param {string} params.audience - 'active', 'all' or 'competition'
  * @param {number|null} [params.competition_id] - required for the competition audience
  * @returns {Promise<Array>} recipient rows
  */
@@ -74,7 +124,7 @@ async function findRecipients({ audience, competition_id = null }) {
   }
 
   /*
-  Everyone. competition_id is passed as 0 to the per-competition mute clause, which no real
+  Everyone, or everyone involved lately. competition_id is passed as 0 to the per-competition mute clause, which no real
   competition has - a platform-wide broadcast is not about any one of them, so muting a single
   competition should not silence it.
   */
@@ -88,6 +138,7 @@ async function findRecipients({ audience, competition_id = null }) {
       AND u.email != ''
       AND u.email NOT LIKE '%@lms-guest.com'
       AND ${notOptedOutSql({ userColumn: 'u.id', competitionColumn: '0', groupParam: '$1' })}
+      ${audience === AUDIENCES.ACTIVE ? `AND ${activeSql('u')}` : ''}
     ORDER BY u.id
   `, [group]);
 
@@ -159,6 +210,9 @@ module.exports = {
   EMAIL_TYPE,
   SEND_CAP,
   AUDIENCES,
+  ACTIVE_MONTHS,
+  isAudience,
+  activeSql,
   findRecipients,
   buildTemplateData,
   queueRecipient

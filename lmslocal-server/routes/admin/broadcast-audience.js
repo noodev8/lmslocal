@@ -16,7 +16,7 @@ is the point of showing both.
 =======================================================================================================================================
 Request Payload:
 {
-  "audience": "all",                   // string, required - "all" or "competition"
+  "audience": "active",                // string, required - "active", "all" or "competition"
   "competition_id": 210                // integer, required when audience is "competition"
 }
 
@@ -50,7 +50,7 @@ Return Codes:
 const express = require('express');
 const { query } = require('../../database');
 const { verifyAdminToken } = require('../../middleware/admin-auth');
-const { findRecipients, AUDIENCES, SEND_CAP } = require('../../services/broadcast');
+const { findRecipients, AUDIENCES, isAudience, activeSql, SEND_CAP } = require('../../services/broadcast');
 const { logApiCall } = require('../../utils/apiLogger');
 
 const router = express.Router();
@@ -63,10 +63,10 @@ router.post('/', verifyAdminToken, async (req, res) => {
   try {
     const { audience, competition_id } = req.body;
 
-    if (audience !== AUDIENCES.ALL && audience !== AUDIENCES.COMPETITION) {
+    if (!isAudience(audience)) {
       return res.json({
         return_code: 'VALIDATION_ERROR',
-        message: 'audience must be "all" or "competition"'
+        message: 'audience must be "active", "all" or "competition"'
       });
     }
 
@@ -97,6 +97,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
           SELECT COUNT(*) AS total FROM app_user u
           WHERE u.email IS NOT NULL AND u.email != ''
             AND u.email NOT LIKE '%@lms-guest.com'
+            ${audience === AUDIENCES.ACTIVE ? `AND ${activeSql('u')}` : ''}
         `);
 
     const total = Number(totalResult.rows[0].total) || 0;
