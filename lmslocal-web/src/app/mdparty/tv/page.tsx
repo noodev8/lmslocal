@@ -20,6 +20,7 @@ import TvReveal from '@/components/mdparty/TvReveal';
 import { clockOffset } from '@/lib/mdpartyReveal';
 import { Confetti, useFanfare } from '@/components/mdparty/Celebration';
 import { PlayerName, SeatBoard } from '@/components/mdparty/Seats';
+import PointsRules from '@/components/mdparty/PointsRules';
 
 export default function PartyTvPage() {
   const [code, setCode] = useState<string | null>(null);
@@ -149,6 +150,9 @@ export default function PartyTvPage() {
           </div>
           <div className="mt-[5vh]">
             <SeatBoard size="tv" players={players} seats={seats} stamp={full ? 'full' : null} />
+          </div>
+          <div className="mt-[4vh] border-t border-ink/20 pt-[2.5vh]">
+            <PointsRules size="tv" />
           </div>
         </div>
       )}

@@ -37,6 +37,7 @@ import { clockOffset, ordinal, useRevealPosition } from '@/lib/mdpartyReveal';
 import { outcomeWord, signedPoints } from '@/lib/games';
 import { LABEL, EYEBROW, HEADING, PANEL, BTN_PRIMARY, BTN_OUTLINE } from '@/lib/design';
 import { PlayerName, SeatBoard, SeatStrip, type SeatStamp } from '@/components/mdparty/Seats';
+import PointsRules from '@/components/mdparty/PointsRules';
 
 const SESSION_KEY = 'mdparty_session';
 type Session = { code: string; player_token: string };
@@ -535,7 +536,6 @@ export default function PartyPage() {
               aria-label="Game code"
               className="mt-6 w-full max-w-xs rounded-sm border border-ink/40 bg-stock px-4 py-4 text-center font-data text-4xl uppercase tracking-[0.3em] placeholder:text-ink/20 focus:border-ink focus:outline-none"
             />
-            <p className="mt-3 text-[15px] text-ink-fade">It is on the TV, or on the host&apos;s phone.</p>
           </section>
         )}
 
@@ -613,6 +613,9 @@ export default function PartyPage() {
               Your players don&apos;t need an LMSLocal account and don&apos;t register: they join
               with the room code and a name.
             </p>
+            <div className="mt-6 max-w-lg border-l-2 border-ink/30 pl-4">
+              <PointsRules />
+            </div>
             <p className={`${LABEL} mt-8 text-ink-fade`}>How many rounds?</p>
             <div className="mt-3 flex gap-3" role="radiogroup" aria-label="How many rounds">
               {[2, 3, 4].map((n) => (
@@ -772,6 +775,10 @@ export default function PartyPage() {
                     </p>
                   </div>
                 )}
+                {/* The rules while everyone waits for the seats to fill; not shown once the game is on. */}
+                <div className={`${PANEL} p-5 sm:p-6`}>
+                  <PointsRules />
+                </div>
               </section>
             )}
 
@@ -806,17 +813,26 @@ export default function PartyPage() {
                     )}
                   </div>
                 )}
-                {!(isHost && submitted) && (<>
+                {/* Sent is final (2026-11-29): a player who has sent waits here; no changing, so a
+                    kick-off can never land mid-edit. */}
+                {!isHost && submitted && (
+                  <div className="border border-ink bg-stock-lit p-6 text-center">
+                    <p className={EYEBROW}>Round {round.number}</p>
+                    <p className={`${HEADING} mt-2 text-3xl`}>Sent</p>
+                    {bankerName && <p className="mt-2 text-[16px]">Banker &#9733; <strong>{bankerName}</strong></p>}
+                    <p className="mt-4 flex items-center justify-center gap-2.5 text-[16px] text-ink-fade">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-ink-fade motion-reduce:animate-none" aria-hidden="true" />
+                      <span>{stillToSend.length > 0 ? <>Waiting for <strong className="text-ink">{stillToSend.join(', ')}</strong></> : 'Waiting for the host to kick off'}</span>
+                    </p>
+                  </div>
+                )}
+                {!submitted && (<>
                 {step === 'cards' && (<>
                 <p className={EYEBROW}>Round {round.number}</p>
                 <h2 className={`${HEADING} mt-1 text-3xl`}>Your predictions</h2>
                 </>)}
                 {step === 'cards' && <p className="mb-4 mt-3 text-[15px] text-ink-fade">
-                  {!submitted
-                    ? 'Tap the team you think will win.'
-                    : stillToSend.length > 0
-                      ? <>Sent{bankerName ? <> &middot; banker &#9733; {bankerName}</> : ''}. Waiting for {stillToSend.join(', ')}. You can change yours and send again until kick-off.</>
-                      : <>Sent. Waiting for the host to kick off.</>}
+                  Tap the team you think will win.
                 </p>}
                 {step === 'cards' && (
                 <CardStrip
