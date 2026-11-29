@@ -70,7 +70,7 @@ browser — a laptop on HDMI, a smart TV's browser, or a Chrome tab cast to the 
 |---|---|---|
 | **TV** | Everyone watches; nobody touches it | Lobby with the room code and a QR code → "who has chosen" while a round is open → the vidiprinter → the table → the final podium. **Read-only**, so it can run on any device and can be refreshed without losing anything |
 | **Player phone** | Each player | Join with the code and a name → predict the 6 fixtures → wait → see their own round score |
-| **Host controls** | The host, on their own phone | Everything a player does, plus: start the game, lock the round now, start the reveal, next round, remove a player, end the game |
+| **Host controls** | The host, on their own phone | Everything a player does, plus: the room code and join QR in the lobby *(2026-11-29, so a game without a TV needs no typing)*, start the game, lock the round now, start the reveal, next round, remove a player, end the game |
 
 **One person is always in charge** *(decided)*: the host. The host is also a player. If the host's
 phone dies, the game waits; nothing advances without them (§10, question 6).

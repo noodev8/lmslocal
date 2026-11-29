@@ -19,6 +19,7 @@
 */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { partyApi, type PartyState, type PartyFixture, type PartyPlayersRow } from '@/lib/api';
@@ -293,6 +294,16 @@ export default function PartyPage() {
   const stillToSend = (state?.players ?? []).filter((p) => !p.submitted).map((p) => p.name);
   const everyoneSent = (state?.players?.length ?? 0) > 0 && stillToSend.length === 0;
   const lastRound = (room?.current_round ?? 0) >= (room?.rounds_total ?? 0);
+  // The join QR on the host's own phone too (2026-11-29), so a game without a TV needs no typing:
+  // the others scan it off the host's screen. Same link and look as the TV's (mdparty/tv).
+  const [joinQr, setJoinQr] = useState<string | null>(null);
+  const lobbyCode = isHost && room?.state === 'lobby' ? room.code : null;
+  useEffect(() => {
+    if (!lobbyCode) { setJoinQr(null); return; }
+    QRCode.toDataURL(`${window.location.origin}/mdparty?code=${lobbyCode}`, { margin: 1, width: 320, color: { dark: '#1c2620', light: '#00000000' } })
+      .then(setJoinQr)
+      .catch(() => setJoinQr(null));
+  }, [lobbyCode]);
   // Tapping a banker sends the coupon (2026-11-27): it is the last decision, so a Send button after
   // it was a press for nothing. Every coupon has a banker; there is no "no banker" choice.
   const sendCoupon = async (bankerId: number) => {
@@ -497,6 +508,13 @@ export default function PartyPage() {
                     Share this code. Players go to lmslocal.co.uk/mdparty and type it with their name - no account, no registering.
                   </p>
                 )}
+                {isHost && joinQr && (
+                  <div className="mt-6 flex flex-col items-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
+                    <img src={joinQr} alt={`QR code to join game ${room.code}`} className="h-56 w-56" />
+                    <p className={`${LABEL} mt-2 text-ink-fade`}>Or scan to join</p>
+                  </div>
+                )}
                 {!isHost && (
                   <p className="mt-4 text-[16px] text-ink-fade">You&apos;re in. The host starts the game when everyone is ready.</p>
                 )}
@@ -529,7 +547,7 @@ export default function PartyPage() {
                     </li>
                     <li className="flex gap-3">
                       <span className="font-data text-overprint">2</span>
-                      <span>Everyone joins on their phone, from the TV&apos;s QR code or the code above. A game is always six players: anyone joining takes a seat, and the seats nobody takes are filled for you.</span>
+                      <span>Everyone joins on their phone: scan the QR code above (or the TV&apos;s), or type the code. A game is always six players: anyone joining takes a seat, and the seats nobody takes are filled for you.</span>
                     </li>
                     <li className="flex gap-3">
                       <span className="font-data text-overprint">3</span>

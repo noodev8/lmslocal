@@ -86,7 +86,6 @@ const party = require('../services/mdParty');
 const router = express.Router();
 
 router.post('/', async (req, res) => {
-  logApiCall('get-mdparty-state');
   try {
     const { code, player_token: token, known_version: knownVersion } = req.body;
     if (!code) return res.json({ return_code: 'MISSING_FIELDS', message: 'code is required' });
@@ -98,6 +97,11 @@ router.post('/', async (req, res) => {
     if (knownVersion !== undefined && Number(knownVersion) === room.version) {
       return res.json({ return_code: 'SUCCESS', unchanged: true, version: room.version });
     }
+
+    // Logged only once something has changed (2026-11-29). Every screen in a room polls every two
+    // seconds, so logging the unchanged replies put about 12,600 lines an hour per game into the pm2
+    // log while saying nothing.
+    logApiCall('get-mdparty-state');
 
     const player = token ? await party.findPlayer(db, room.id, token) : null;
     const state = await party.buildState(db, room, player);
