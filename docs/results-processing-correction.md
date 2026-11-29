@@ -291,3 +291,25 @@ Two cautions:
   would change these two players" is useful even if the operator still applies it.
 - **Normalising the manual-adjustment audit action** (§6) is small, independent, and worth doing
   regardless of when this gets built.
+
+---
+
+## 11. Matchday (2026-11-29)
+
+A Matchday competition has no picks, lives, history rows or last player standing, so §2–§7 do not
+apply to it. `correct-result.js` checks `competition.game_type` and, for Matchday:
+
+- **Re-scores the fixture.** Every prediction on it takes its points from the corrected result,
+  through `rescoreFixture` in `services/matchdayScoring.js`, so the scoring rule stays in one place.
+- **Accepts any round**, not only the latest. Totals are derived from the points on each
+  prediction (`docs/matchday.md` §4.2), so nothing later depends on an earlier round's result.
+- **Never ends or reopens a game.** Whether a game is over is decided by the push, on a round count,
+  or by the season-end close. A correction changes neither. A `COMPLETE` game stays complete and its
+  winners are re-judged on the corrected table (`completeMatchday`), which can change or share the
+  win. The two old points-target test games get a warning to check by hand.
+- **Assesses by doing.** The assessment runs the real writes in a transaction it always rolls back,
+  because the table's tie-breaks make any other projection a second copy of `matchdayTable.js`.
+  Nothing is committed without `--apply`.
+
+`--teams` addresses every competition that took the match, so one run corrects LMS and Matchday
+together. The health check (§7) is about lives and is skipped for Matchday competitions.

@@ -11,6 +11,14 @@ Purpose: Change a result that has already been processed, and bring every record
          availability is never touched. It is a forward action - restate the result, revise the
          affected history rows, then rebuild lives, status and completion from that history.
 
+         MATCHDAY (2026-11-29). A Matchday competition has no picks, lives or history rows, so
+         none of the above applies to it. Its fixture is re-scored instead: every prediction on
+         it gets its points from the corrected result (rescoreFixture in
+         services/matchdayScoring.js - the scoring rule is not repeated here). Totals are derived,
+         so any round can be corrected. A COMPLETE game stays complete and its winners are
+         re-judged on the corrected table; a correction never ends or reopens one.
+         docs/results-processing-correction.md §11.
+
 Usage:
   # assess (read-only) - one fixture in one competition
   node scripts/correct-result.js --fixture 1909 --result DRAW
@@ -38,6 +46,8 @@ Options:
 
 require('dotenv').config();
 const { query, transaction, pool } = require('../database');
+const { rescoreFixture, completeMatchday } = require('../services/matchdayScoring');
+const { getMatchdayTable } = require('../services/matchdayTable');
 
 // ========================================
 // ARGUMENT PARSING
@@ -154,7 +164,7 @@ const assess = async (fixtureId, newResult) => {
            f.home_team_short, f.away_team_short,
            r.id AS round_id, r.round_number, r.competition_id,
            c.name AS competition_name, c.status AS competition_status,
-           c.winner_id, c.lives_per_player
+           c.winner_id, c.lives_per_player, c.game_type, c.end_rule
     FROM fixture f
     JOIN round r ON r.id = f.round_id
     JOIN competition c ON c.id = r.competition_id
@@ -196,6 +206,11 @@ const assess = async (fixtureId, newResult) => {
   if (fixture.result === newResult) {
     report.noop = true;
     return report;
+  }
+
+  // Everything below is Last Man Standing: picks, lives, history and the last player standing.
+  if (fixture.game_type === 'matchday') {
+    return assessMatchday(fixture, report);
   }
 
   // Only the most recently processed round may be corrected. Anything earlier cannot be resolved
@@ -362,6 +377,144 @@ const assess = async (fixtureId, newResult) => {
 };
 
 // ========================================
+// MATCHDAY (docs section 11)
+// ========================================
+
+// Thrown to roll back the projection's transaction once it has read what it needs.
+const PROJECTION_ROLLBACK = Symbol('projection rollback');
+
+// The winners' names, by the table's own rule (total, wins, predictions made; a tie is shared).
+const firstPlaceNames = (table) => table.rows.filter(row => row.position === 1).map(row => row.display_name);
+const leaderOf = (table) => (table.rows[0] ? `${table.rows[0].display_name} on ${table.rows[0].total}` : 'none');
+
+// The writes of a Matchday correction. Shared by apply and by the assessment's projection, so
+// what the assessment shows is exactly what apply will do.
+const writeMatchday = async (client, report) => {
+  await client.query(`UPDATE fixture SET result = $2 WHERE id = $1`, [report.fixtureId, report.newResult]);
+  await rescoreFixture(client, report.fixtureId);
+
+  // A finished game stays finished - its winners are re-judged on the corrected table. One that
+  // is not finished is left as it is: whether a game is over is decided by the push, on a round
+  // count (or by the season-end close), and a corrected result does not change the count.
+  if (report.competitionStatus === 'COMPLETE') {
+    await completeMatchday(client, report.competitionId);
+  }
+
+  const after = await client.query(
+    `SELECT status, winner_id FROM competition WHERE id = $1`, [report.competitionId]
+  );
+  const points = await client.query(
+    `SELECT id, points FROM prediction WHERE fixture_id = $1`, [report.fixtureId]
+  );
+  const table = await getMatchdayTable(report.competitionId, { client });
+
+  return {
+    competitionStatusAfter: after.rows[0].status,
+    winnerAfterId: after.rows[0].winner_id,
+    pointsAfter: new Map(points.rows.map(row => [row.id, row.points])),
+    leaderAfter: leaderOf(table),
+    winnersAfter: after.rows[0].status === 'COMPLETE' ? firstPlaceNames(table) : []
+  };
+};
+
+// The projection runs the real writes inside a transaction that is always rolled back: the
+// table's tie-breaks make any other way of predicting the outcome a second copy of
+// matchdayTable.js. Nothing is committed.
+const projectMatchday = async (report) => {
+  let projection = null;
+  try {
+    await transaction(async (client) => {
+      projection = await writeMatchday(client, report);
+      throw PROJECTION_ROLLBACK;
+    });
+  } catch (error) {
+    if (error !== PROJECTION_ROLLBACK) throw error;
+  }
+  return projection;
+};
+
+const assessMatchday = async (fixture, report) => {
+  report.gameType = 'matchday';
+  if (report.blockers.length > 0) return report;
+
+  // The two old test competitions that end on a points target (docs/matchday.md §1.3) are judged
+  // by the push only. A correction can move a total across the target; say so rather than guess.
+  if (fixture.end_rule === 'points') {
+    report.warnings.push('This game ends on a points target - check by hand whether the correction changes when it ended');
+  }
+
+  const predictions = await query(`
+    SELECT p.id, p.user_id, p.team, p.points, au.display_name
+    FROM prediction p
+    JOIN app_user au ON au.id = p.user_id
+    WHERE p.fixture_id = $1
+    ORDER BY au.display_name
+  `, [fixture.id]);
+
+  const tableBefore = await getMatchdayTable(fixture.competition_id);
+  const projection = await projectMatchday(report);
+
+  Object.assign(report, {
+    roundId: fixture.round_id,
+    competitionStatusAfter: projection.competitionStatusAfter,
+    winnerAfterId: projection.winnerAfterId,
+    leaderBefore: leaderOf(tableBefore),
+    leaderAfter: projection.leaderAfter,
+    winnersBefore: report.competitionStatus === 'COMPLETE' ? firstPlaceNames(tableBefore) : [],
+    winnersAfter: projection.winnersAfter,
+    predictions: predictions.rows.map(row => ({
+      name: row.display_name,
+      userId: row.user_id,
+      team: row.team,
+      pointsBefore: row.points,
+      pointsAfter: projection.pointsAfter.get(row.id)
+    }))
+  });
+  return report;
+};
+
+const applyMatchday = async (report) => {
+  await transaction(async (client) => {
+    await writeMatchday(client, report);
+
+    const detail = report.predictions.length === 0
+      ? 'no predictions on this fixture'
+      : report.predictions.map(p =>
+          `${p.name} (${p.userId}) ${p.team}: ${p.pointsBefore ?? 'none'}->${p.pointsAfter}`
+        ).join('; ');
+
+    await client.query(`
+      INSERT INTO audit_log (competition_id, user_id, action, details)
+      VALUES ($1, NULL, 'Result Corrected', $2)
+    `, [
+      report.competitionId,
+      `Matchday round ${report.roundNumber} ${report.pairing} (fixture ${report.fixtureId}): ` +
+      `result ${report.currentResult} -> ${report.newResult}. ${detail}. ` +
+      `Competition ${report.competitionStatus} -> ${report.competitionStatusAfter}, ` +
+      `winner ${report.winnerId ?? 'none'} -> ${report.winnerAfterId ?? 'none'}`
+    ]);
+  });
+};
+
+const printMatchdayReport = (report) => {
+  // Assessment bailed out before projecting anything - there is no impact to show.
+  if (report.predictions === undefined) return;
+
+  if (report.predictions.length === 0) {
+    console.log('  No predictions on this fixture - nothing to re-score.');
+  }
+  for (const p of report.predictions) {
+    console.log(`  ${p.name} (${p.userId}) predicted ${p.team}: points ${p.pointsBefore ?? 'none'} -> ${p.pointsAfter}`);
+  }
+  console.log(`  Leader: ${report.leaderBefore} -> ${report.leaderAfter}`);
+  if (report.competitionStatus === 'COMPLETE') {
+    console.log(`  Won by: ${report.winnersBefore.join(', ') || 'none'} -> ${report.winnersAfter.join(', ') || 'none'}`);
+  }
+  console.log(`  Competition ${report.competitionStatus} -> ${report.competitionStatusAfter}, ` +
+    `winner ${report.winnerId ?? 'none'} -> ${report.winnerAfterId ?? 'none'}`);
+};
+
+// ========================================
 // PHASE TWO - APPLY (one transaction per competition)
 // ========================================
 
@@ -458,6 +611,11 @@ const printReport = (report) => {
   for (const blocker of report.blockers) console.log(`  BLOCKED: ${blocker}`);
   for (const warning of report.warnings) console.log(`  WARNING: ${warning}`);
 
+  if (report.gameType === 'matchday') {
+    printMatchdayReport(report);
+    return;
+  }
+
   // Assessment bailed out before projecting anything - there is no impact to show.
   if (report.activeCountAfter === undefined) return;
 
@@ -527,7 +685,7 @@ const main = async () => {
       continue;
     }
     try {
-      await apply(report);
+      await (report.gameType === 'matchday' ? applyMatchday(report) : apply(report));
       console.log(`  Competition ${report.competitionId}: corrected.`);
     } catch (error) {
       console.log(`  Competition ${report.competitionId}: FAILED, rolled back - ${error.message}`);
@@ -536,7 +694,9 @@ const main = async () => {
   }
 
   console.log('\nRunning the health check over the affected competitions...');
-  for (const competitionId of [...new Set(reports.map(r => r.competitionId))]) {
+  // Lives and status only - a Matchday competition has neither.
+  const lmsIds = reports.filter(r => r.gameType !== 'matchday').map(r => r.competitionId);
+  for (const competitionId of [...new Set(lmsIds)]) {
     opts.competitionId = competitionId;
     await verify();
   }

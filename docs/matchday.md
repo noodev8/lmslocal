@@ -308,6 +308,12 @@ competitions with no rounds (those are waiting for next season), any whose lates
 an unprocessed fixture, and organiser-run competitions. Archived ones are closed too: they still
 get fixtures.
 
+### 5.6 Correcting a result (2026-11-29)
+
+`scripts/correct-result.js` handles both games. For Matchday it re-scores every prediction on the
+corrected fixture, in any round. It never ends or reopens a game; a finished one keeps its status and
+has its winners re-judged. See `docs/results-processing-correction.md` §11.
+
 ## 6. Joining
 
 **The LMS rule, with no Matchday-specific code.** Joining is open while round 1 has not locked,

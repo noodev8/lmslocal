@@ -109,6 +109,32 @@ async function settleMatchdayRound(client, { competitionId, roundId, roundNumber
 }
 
 /**
+ * Re-score every prediction on one fixture from the result it now carries. The correction path
+ * (scripts/correct-result.js, docs/results-processing-correction.md §11): unlike settling, it
+ * overwrites points already written, because the result they came from was wrong.
+ *
+ * @param {object} client - an open transaction
+ * @param {number} fixtureId
+ * @returns {Promise<number>} predictions re-scored
+ */
+async function rescoreFixture(client, fixtureId) {
+  const result = await client.query(`
+    UPDATE prediction p
+    SET points = CASE
+                   WHEN f.result = 'DRAW' THEN ${POINTS.DRAW}
+                   WHEN f.result = p.team THEN ${POINTS.WIN}
+                   ELSE ${POINTS.LOSS}
+                 END,
+        updated_at = NOW()
+    FROM fixture f
+    WHERE p.fixture_id = f.id
+      AND f.id = $1
+      AND f.result IS NOT NULL
+  `, [fixtureId]);
+  return result.rowCount || 0;
+}
+
+/**
  * End a Matchday game on its table as it stands. Shared by the final round's push and the
  * season-end close (scripts/season-end-close.js, docs/matchday.md §5.5), so a game cut short by
  * the season is won by exactly the rule a game that ran its course is.
@@ -177,4 +203,4 @@ function endingProblem(endRule, endValue) {
   return null;
 }
 
-module.exports = { settleMatchdayRound, completeMatchday, endingProblem, ENDING_CHOICES, POINTS };
+module.exports = { settleMatchdayRound, rescoreFixture, completeMatchday, endingProblem, ENDING_CHOICES, POINTS };
