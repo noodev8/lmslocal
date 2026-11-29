@@ -766,13 +766,27 @@ export default function PartyPage() {
                     <button type="button" onClick={() => act(() => partyApi.start(room.code))} disabled={busy} className={`${BTN_PRIMARY} mt-4 block w-full px-7 py-3.5 text-2xl disabled:opacity-50`}>
                       Start the game
                     </button>
-                    <p className="mt-5 text-[14px] text-ink-fade">
-                      On a TV:{' '}
-                      <a href={`/mdparty/tv?code=${room.code}`} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-ink">
-                        open the TV screen
-                      </a>
-                      , or type <span className="font-data text-ink">lmslocal.co.uk/mdparty/tv</span> in its browser.
-                    </p>
+                    {/* How to get the TV screen up, folded away until asked for (2026-11-29): hosts
+                        asked whether the TV needs anything special. It is a web page. */}
+                    <details className="mt-5 text-left text-[15px]">
+                      <summary className="cursor-pointer text-center text-[14px] text-ink-fade underline decoration-dotted underline-offset-4 hover:text-ink">
+                        Showing it on a TV
+                      </summary>
+                      <div className="mt-3 border-l-2 border-ink/30 pl-4">
+                        <p className="text-ink-fade">
+                          The TV screen is a web page everyone can watch: who is in, who has sent, and the
+                          matches and league as they play. You keep playing on your phone.
+                        </p>
+                        <ul className="mt-3 space-y-2">
+                          <li><strong>Laptop on the TV (HDMI):</strong>{' '}
+                            <a href={`/mdparty/tv?code=${room.code}`} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-overprint">open the TV screen</a>
+                            {' '}and make it full screen.</li>
+                          <li><strong>Smart TV:</strong> in its web browser, go to <span className="font-data">lmslocal.co.uk/mdparty/tv</span> and type <span className="font-data">{room.code}</span>.</li>
+                          <li><strong>Casting:</strong> open the TV screen in Chrome and choose Cast.</li>
+                        </ul>
+                        <p className="mt-3 text-ink-fade">No TV? Not needed: every phone shows the matches.</p>
+                      </div>
+                    </details>
                   </div>
                 )}
                 {/* The rules while everyone waits for the seats to fill; not shown once the game is on. */}
