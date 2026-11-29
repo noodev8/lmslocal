@@ -146,14 +146,18 @@ withdrawn the same day, for two reasons:
   - A race to a target has a length nobody can tell players in advance, and a runaway leader
     ends it early for everyone. A number of rounds is a date in the diary, like a season.
 
-Last Man Standing usually lasts about six rounds, so six is the default, with four and eight
-either side. The web offers the same list from lmslocal-web/src/lib/games.ts - change both together.
+The list is 2, 3 or 4, default 3 (2026-11-29; it was 4, 6 or 8, default 6, chosen to match the
+usual length of Last Man Standing). Shortened so an organiser can try Matchday without committing
+to most of a season: a short game at the least, a month at the most. Fewer rounds means more ties
+at the top; the tie-break (wins, then predictions made) settles most, and a shared win is allowed.
+Games created before keep their length - the list is only checked when an ending is set.
+The web offers the same list from lmslocal-web/src/lib/games.ts - change both together.
 
 end_rule 'points' is still valid in the column, and settleMatchdayRound still ends such a game,
 for the two test competitions created before this. Nothing new can choose it.
 */
 const ENDING_CHOICES = {
-  rounds: [4, 6, 8]
+  rounds: [2, 3, 4]
 };
 
 /**
@@ -167,7 +171,7 @@ const ENDING_CHOICES = {
 function endingProblem(endRule, endValue) {
   const choices = ENDING_CHOICES.rounds;
   if (endRule !== 'rounds' || !choices.includes(Number(endValue))) {
-    // "4, 6 or 8"
+    // "2, 3 or 4"
     return `Choose how many rounds the game lasts: ${choices.slice(0, -1).join(', ')} or ${choices[choices.length - 1]}`;
   }
   return null;

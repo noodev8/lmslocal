@@ -361,7 +361,7 @@ const SECTIONS: Section[] = [
         q: 'How does a Matchday competition end?',
         a: [
           {
-            p: 'After a set number of rounds — 4, 6 or 8, chosen by the organiser when they set it up. The most points after the last round wins. Level on points, the player with more winning predictions finishes higher, then the one who made more predictions. Still level after that, they share it.'
+            p: 'After a set number of rounds — 2, 3 or 4, chosen by the organiser when they set it up. The most points after the last round wins. Level on points, the player with more winning predictions finishes higher, then the one who made more predictions. Still level after that, they share it.'
           }
         ]
       },

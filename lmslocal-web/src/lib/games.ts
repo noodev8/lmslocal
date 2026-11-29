@@ -95,7 +95,7 @@ export function formatKickoff(iso: string): string {
  * How many rounds a Matchday game lasts: the organiser's only choice of ending, from a fixed list.
  * Points targets were withdrawn 2026-11-22 - simulated, "first to 20" ended in round 1 - and the
  * reasoning is in lmslocal-server/services/matchdayScoring.js, which enforces the same list.
- * Change both together. Six is the default because Last Man Standing usually lasts about six.
+ * Change both together. 2, 3 or 4 since 2026-11-29 (was 4, 6 or 8), default 3 - see matchdayScoring.js.
  */
-export const ROUND_CHOICES = [4, 6, 8] as const;
-export const DEFAULT_ROUNDS = 6;
+export const ROUND_CHOICES = [2, 3, 4] as const;
+export const DEFAULT_ROUNDS = 3;
