@@ -811,15 +811,18 @@ export interface PartyFixture {
 export interface PartyPlayersRow { player_id: number; name: string; points: number; wins: number; predictions_made: number; round_points: number; position: number }
 export interface PartyTeamsRow { team_id: number; name: string; short_name: string; position: number; played: number; won: number; drawn: number; lost: number; gf: number; ga: number; gd: number; points: number }
 export type PartyRoomState = 'lobby' | 'open' | 'revealing' | 'table' | 'finished';
+export interface PartyPlayer { id: number; name: string; is_host: boolean; is_bot: boolean; submitted: boolean }
 export interface PartyState {
   return_code: string;
   message?: string;
   unchanged?: boolean;
   version?: number;
   token_valid?: boolean;
-  room?: { code: string; state: PartyRoomState; rounds_total: number; current_round: number; version: number; ended_early: boolean };
+  /** seats: how many a game has (6). */
+  room?: { code: string; state: PartyRoomState; rounds_total: number; current_round: number; version: number; ended_early: boolean; seats: number };
   me?: { player_id: number; name: string; is_host: boolean } | null;
-  players?: { id: number; name: string; is_host: boolean; submitted: boolean }[];
+  /** is_bot: a computer player. None until the host starts the game. */
+  players?: PartyPlayer[];
   /** The database clock at the time of the response: the reveal's minute is worked out against it. */
   server_now?: string;
   round?: {
@@ -848,6 +851,7 @@ export const partyApi = {
   showTable: (code: string) => api.post<PartyResult>('/show-mdparty-table', { code }),
   nextRound: (code: string) => api.post<PartyResult>('/next-mdparty-round', { code }),
   end: (code: string) => api.post<PartyResult>('/end-mdparty-game', { code }),
+  remove: (code: string, player_id: number) => api.post<PartyResult>('/remove-mdparty-player', { code, player_id }),
 };
 
 export const roundApi = {

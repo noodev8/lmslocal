@@ -5,7 +5,7 @@ made-up Premier League fixtures on their phones; when everyone has chosen, the T
 vidiprinter and the scores come in. Points go on a table, and after 2, 3 or 4 rounds the most points
 wins. Fast, free, and played for fun.
 
-**Status, 2026-11-27: phase 0 (the engine, §4) and phase 1 (tables and routes, §7) built. No screens.** The decisions marked *(decided)* came
+**Status, 2026-11-27: phase 0 (the engine, §4) and phase 1 (tables and routes, §7) built. No screens.** *(Out of date: the phone and TV screens are built and in preview, §9; joining reworked 2026-11-29, §5.1.)* The decisions marked *(decided)* came
 from Andreas on 2026-11-24. §10 lists what is still open. "Matchday Party" is a working name.
 
 This doc is the contract, as `docs/matchday.md` is for Matchday: answer a new scenario here first,
@@ -46,7 +46,7 @@ free and the host needs an account *(decided)*, which is how it pays its way.
 | Teams | **Premier League only, to start** *(decided)*. Real club names; no crests or badges (§8). **Each game plays 12 of the 20, picked at random when the game starts** *(2026-11-27)*. A random twelve, not the top twelve: the scoring pays for backing the side fewer people picked, so it needs real underdogs. A top twelve made most matches coin-flips. A fresh twelve each game also makes repeat games feel different |
 | A round | **6 fixtures: the game's 12 teams, each playing once** *(2026-11-27; was 10 fixtures, all 20 teams)*, drawn at random. Every team plays every round, which is what makes form matter (§4.3). Six fit on one phone screen, and the reveal is about 2 minutes 10 rather than 3 minutes 40 (§6) |
 | What a player does | For each fixture, predicts the **home team or the away team to win** *(decided: winners only)*. A draw cannot be predicted, as in Matchday |
-| Players | **Always six** *(2026-11-25)*. A person takes a seat; every seat nobody takes is a bot, which plays like anyone and has an ordinary name - nothing on screen marks it. Joining takes a bot's seat; the room is full only when all six are people. Bots send their coupons as each round opens, leaning to the stronger side with enough chance to disagree, and most take a banker |
+| Players | **Always six seats** *(2026-11-25)*. A person takes a seat. **Every seat still empty when the host presses Start becomes a computer player, and not before** *(2026-11-29; they used to be seated when the room was created, so the lobby showed six names and the host could not tell who had joined)*. A computer player has an ordinary name, plays like anyone, and is **marked as a computer on every screen** *(2026-11-29; unmarked from 2026-11-25: the room has watched the empty seats become computers, and a computer "Nan" beside the real one would only confuse)*. The room is full when six people are in. Computer players send their coupons as each round opens, leaning to the stronger side with enough chance to disagree, and most take a banker |
 | Picking | **A winner in every match**: no blanks *(2026-11-25)* |
 | Scoring | *(2026-11-25, replacing 3 / 1 / 0 and its bonuses)* **Your team wins: one point for each player who picked the other team.** Back City with four others and City win: 1. Back Hull on your own and Hull win: 5. All six on one team and it wins: 0. **A draw: 1 point to the side fewer players picked**, nothing to the larger side or an even split. **A loss: 0.** Bravery pays by itself, so there are no brave-few bonuses |
 | The banker | Once a round, **required** *(2026-11-27; was optional: the phone offers no "no banker" choice)*, chosen on a screen of its own after the cards: **doubles what its pick scores.** No penalty *(2026-11-25; it was +6 / −3)*. The TV gives it a tag of its own on its team's row, solid red while the team is not winning |
@@ -69,8 +69,11 @@ browser — a laptop on HDMI, a smart TV's browser, or a Chrome tab cast to the 
 | View | Who | What it does |
 |---|---|---|
 | **TV** | Everyone watches; nobody touches it | Lobby with the room code and a QR code → "who has chosen" while a round is open → the vidiprinter → the table → the final podium. **Read-only**, so it can run on any device and can be refreshed without losing anything |
-| **Player phone** | Each player | Join with the code and a name → predict the 6 fixtures → wait → see their own round score |
-| **Host controls** | The host, on their own phone | Everything a player does, plus: the room code and join QR in the lobby *(2026-11-29, so a game without a TV needs no typing)*, start the game, lock the round now, start the reveal, next round, remove a player, end the game |
+| **Player phone** | Each player | Join (§5.1) → predict the 6 fixtures → wait → see their own round score |
+| **Host controls** | The host, on their own phone | Everything a player does, plus: the seats, the join QR and an invite link in the lobby *(2026-11-29, so a game without a TV needs no typing)*, start the game, lock the round now, start the reveal, next round, remove a player, end the game |
+
+**The TV is optional** *(2026-11-29)*. Everything a player needs is on their phone, the reveal
+included (§6), and the host's phone carries the QR code. A TV adds the shared screen, not a step.
 
 **One person is always in charge** *(decided)*: the host. The host is also a player. If the host's
 phone dies, the game waits; nothing advances without them (§10, question 6).
@@ -167,10 +170,12 @@ plays (§6).
 
 ## 5. A game, start to finish
 
-1. **Host creates a room**, signed in to a free LMSLocal account *(decided)*, and chooses 2, 3 or 4 rounds. The TV shows
-   the room code and a QR code.
-2. **Players join**: scan the QR or type the code, type a name. Their names appear on the TV.
-3. **Host starts the game.** The game's twelve teams are picked and round 1's fixtures are drawn.
+1. **Host creates a room**, signed in to a free LMSLocal account *(decided)*, and chooses 2, 3 or 4 rounds. The host's
+   phone (and the TV, if there is one) shows the six seats, the room code and a QR code.
+2. **Players join** (§5.1): scan the QR, open the invite link, or type the code; then a name. Each
+   takes the next seat, on every screen at once.
+3. **Host starts the game.** Every empty seat becomes a computer player, the game's twelve teams are
+   picked and round 1's fixtures are drawn.
 4. **Players predict** on their phones. The TV shows who has finished — names only, never what
    they chose.
 5. **The host kicks off**, once everyone has sent a coupon (or earlier). That locks the round.
@@ -185,6 +190,34 @@ Room states, in order: `lobby → open → revealing → table → (open … ) �
 playing a round are one step, so there is no separate locked state. Only the host moves a room from
 one state to the next. The host can end the game from any state.
 
+### 5.1 Joining *(2026-11-29)*
+
+The players are not technical, and some are in the room while others are elsewhere. So joining is
+**seen, not read**: the six seats are the picture on every screen, and words are a caption to it.
+
+| Who | What they see | Presses |
+|---|---|---|
+| In the room | Scan the QR on the TV or the host's phone → the game's seats, the next free one drawn as theirs → type a name → **Join** | One, after the name |
+| Elsewhere | The host taps **Send invite link** (the phone's share sheet: WhatsApp, Messages; the link is copied where there is none) → tap the link → the same | The same |
+| No link | `lmslocal.co.uk/mdparty` → type the code; the fifth letter looks the game up, no button | The same |
+
+- **The seats come first, before any typing.** A phone with a code reads the game (the TV's read,
+  no token) and draws its six seats: names in the taken ones, dashed outlines for the free ones.
+  The seats refresh as people join.
+- **Full, started or finished: a stamp, not a form.** The seats are drawn as they are, a red stamp
+  goes across them (**Full**, **Kicked off**, **Finished**) and nothing is asked for. Someone who
+  scans too late sees it before typing a thing. On the TV, a full lobby takes the code and QR away.
+- **The host sees who is in before committing to computers.** The lobby is the seats; under them
+  Start is drawn as what it will do: a person for each person in, a computer for each empty seat
+  ("4 people + 2 computer"). One press, no confirmation: the picture is the confirmation.
+- **The host can take a person out of a seat** in the lobby (a second phone, a wrong name); the seat
+  is free again.
+- **A phone taken out** of the game, or holding an old game when a new QR is scanned, goes to the
+  seats of the game in the link.
+- **The hosting panel is not shown** to a phone that arrived with a code: it is a player's screen.
+
+The pieces are `components/mdparty/Seats.tsx` (`SeatBoard`, `SeatStrip`, and `CpuMark`, the
+computer player's mark used on every screen).
 ---
 
 ## 6. The vidiprinter
@@ -297,15 +330,15 @@ statement. That is the whole prune script.
 
 | Route | Who | What |
 |---|---|---|
-| `create-mdparty-room` | Host (JWT) | Rounds 2/3/4. Returns the code and the host's player token. Finishes any other unfinished room of the host's |
-| `join-mdparty-room` | Anyone | Code and a name; returns a player token. Lobby only. Rate limited like the competition join lookup |
+| `create-mdparty-room` | Host (JWT) | Rounds 2/3/4. Returns the code and the host's player token. Finishes any other unfinished room of the host's. No computer players yet |
+| `join-mdparty-room` | Anyone | Code and a name; returns a player token. Lobby only; `ROOM_FULL` at six. Rate limited like the competition join lookup |
 | `get-mdparty-state` | TV, phones | The whole room as a screen needs it. `known_version` makes an unchanged poll one read. Its own rate limit (§7.1) |
 | `set-mdparty-predictions` | Player token | The whole coupon at once; replaces an earlier one. Says whether everyone has now sent one; never locks the round |
-| `start-mdparty-game` | Host | Needs 1 player, so the host can play alone. Draws round 1 |
+| `start-mdparty-game` | Host | Needs 1 player, so the host can play alone. Seats the computer players, then draws round 1 |
 | `lock-mdparty-round` | Host | **Kick off**: locks and plays the round, and every screen starts the reveal |
 | `show-mdparty-table` | Host | Reveal → tables; after the last round, straight to the finish |
 | `next-mdparty-round` | Host | Reveal (or tables) → next round. For a room already on its last round's tables, the finish |
-| `remove-mdparty-player` | Host | Not the host. Never locks the round |
+| `remove-mdparty-player` | Host | Not the host. Never locks the round. In the lobby the seat is free again |
 | `end-mdparty-game` | Host | Finished from any state; an open round is not played |
 
 **Who is who.** The host's controls need their LMSLocal sign-in. A bad player token answers `PLAYER_NOT_FOUND`, never `UNAUTHORIZED`, because the web client signs a user out on that code. Players hold a random token for
@@ -365,7 +398,7 @@ is a game; a beautiful vidiprinter showing dull results is not.
 
 | # | Question | Notes |
 |---|---|---|
-| 0 | ~~Players in a room~~ | **Decided 2026-11-25: 1 to 8 phones** (was 20). Nobody is turned away: anyone beyond eight teams up with a player already in and shares their phone. One is the host alone; there is no separate solo mode |
+| 0 | ~~Players in a room~~ | **Decided 2026-11-25: six seats**, filled by people and then computer players (§2, §5.1); was 1 to 8 phones, and 20 before that. A seventh person sees the seats stamped Full. One person is the host alone with five computers; there is no separate solo mode |
 | 1 | ~~Does the host need an account?~~ | **Decided 2026-11-24: yes**, a free account; players never need one. It is the reason to build a free game, and it stops anonymous rooms being created in bulk |
 | 2 | ~~How many fixtures a round?~~ | **Decided 2026-11-27: 6, from a random 12 of the 20** (was all 10 from 2026-11-24). Every team in the game still plays every round, so form counts (§2) |
 | 3 | ~~What do players see before predicting?~~ | **Decided 2026-11-24: names plus in-game form** from round 2 (§4.3). No ratings shown |

@@ -35,6 +35,8 @@ Return Codes:
 =======================================================================================================================================
 Business Logic:
 - No late joiners (§10): once started, join-mdparty-room refuses the room.
+- Every seat nobody has taken becomes a computer player here, and not before (2026-11-29, §5): the
+  lobby shows empty seats, so the host sees exactly who has joined before committing to computers.
 =======================================================================================================================================
 */
 
@@ -56,6 +58,7 @@ router.post('/', verifyToken, async (req, res) => {
         return { return_code: 'NOT_ENOUGH_PLAYERS', message: `A game needs at least ${party.MIN_PLAYERS_TO_START} players` };
       }
       await client.query('UPDATE mdparty_room SET started_at = NOW() WHERE id = $1', [room.id]);
+      await party.fillSeatsWithBots(client, room.id);
       await party.openRound(client, room, 1);
       return null;
     });

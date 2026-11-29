@@ -45,9 +45,21 @@ module.exports = {
           '0%': { transform: 'translateX(100%)', opacity: '0' },
           '100%': { transform: 'translateX(0)', opacity: '1' },
         },
+        // Matchday Party's seat board (components/mdparty/Seats.tsx): a person sitting down, and the
+        // stamp going on when the seats are full or the game has started.
+        'seat-in': {
+          '0%': { transform: 'scale(0.92)', opacity: '0' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
+        'stamp-in': {
+          '0%': { transform: 'translate(-50%, -50%) rotate(-8deg) scale(1.6)', opacity: '0' },
+          '100%': { transform: 'translate(-50%, -50%) rotate(-8deg) scale(1)', opacity: '1' },
+        },
       },
       animation: {
         'slide-in': 'slide-in 0.3s ease-out',
+        'seat-in': 'seat-in 0.3s ease-out',
+        'stamp-in': 'stamp-in 0.25s ease-out',
       },
     },
   },

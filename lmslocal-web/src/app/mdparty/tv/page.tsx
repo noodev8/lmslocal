@@ -19,6 +19,7 @@ import { LABEL, EYEBROW, HEADING } from '@/lib/design';
 import TvReveal from '@/components/mdparty/TvReveal';
 import { clockOffset } from '@/lib/mdpartyReveal';
 import { Confetti, useFanfare } from '@/components/mdparty/Celebration';
+import { PlayerName, SeatBoard } from '@/components/mdparty/Seats';
 
 export default function PartyTvPage() {
   const [code, setCode] = useState<string | null>(null);
@@ -111,31 +112,44 @@ export default function PartyTvPage() {
   if (!room) return <Screen><p className="pt-[20vh] text-center font-data text-3xl text-ink-fade">Loading&hellip;</p></Screen>;
 
   const players = state?.players ?? [];
+  const seats = room.seats ?? 6;
+  const full = players.length >= seats;
+  const hostName = players.find((p) => p.is_host)?.name ?? 'the host';
+  const bots = new Set(players.filter((p) => p.is_bot).map((p) => p.id));
 
   return (
     <Screen code={room.code} round={room.current_round > 0 ? `Round ${room.current_round} of ${room.rounds_total}` : null}>
       {/* ------------------------------------------------------------ lobby */}
+      {/* How to join, and the six seats under it (2026-11-29): who is in and what is free, seen from
+          across the room. Once every seat is a person the join details go and the seats are
+          stamped Full, so nobody else scans. Computer players arrive with Start, not here. */}
       {room.state === 'lobby' && (
-        <div className="grid items-center gap-12 pt-[6vh] lg:grid-cols-[1fr_auto]">
-          <div>
-            <p className={`${EYEBROW} text-overprint`}>Join on your phone</p>
-            <p className="mt-4 font-data text-[clamp(1.5rem,3vw,2.5rem)] text-ink">lmslocal.co.uk/mdparty</p>
-            <p className={`${LABEL} mt-10 text-ink-fade`}>Game code</p>
-            <p className="font-data text-[clamp(5rem,14vw,11rem)] leading-none tracking-[0.12em] text-ink">{room.code}</p>
-            <p className={`${LABEL} mt-10 text-ink-fade`}>In the room &middot; {players.length}</p>
-            <ul className="mt-3 flex flex-wrap gap-3">
-              {players.map((p) => (
-                <li key={p.id} className="border border-ink/30 bg-stock-lit px-4 py-2 font-display text-3xl uppercase">{p.name}</li>
-              ))}
-            </ul>
+        <div className="pt-[4vh]">
+          <div className="grid items-center gap-[4vw] lg:grid-cols-[1fr_auto]">
+            {full ? (
+              <div>
+                <p className={`${EYEBROW} text-overprint`}>All {seats} seats taken</p>
+                <p className={`${HEADING} mt-4 text-[clamp(3rem,6vw,5.5rem)]`}>Waiting for {hostName} to start</p>
+              </div>
+            ) : (
+              <div>
+                <p className={`${EYEBROW} text-overprint`}>Join on your phone</p>
+                <p className="mt-4 font-data text-[clamp(1.5rem,3vw,2.5rem)] text-ink">lmslocal.co.uk/mdparty</p>
+                <p className={`${LABEL} mt-[4vh] text-ink-fade`}>Game code</p>
+                <p className="font-data text-[clamp(4rem,10vw,9rem)] leading-none tracking-[0.12em] text-ink">{room.code}</p>
+              </div>
+            )}
+            {qr && !full && (
+              <div className="text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
+                <img src={qr} alt={`QR code to join game ${room.code}`} className="h-[min(36vh,320px)] w-[min(36vh,320px)]" />
+                <p className={`${LABEL} mt-3 text-ink-fade`}>Scan to join</p>
+              </div>
+            )}
           </div>
-          {qr && (
-            <div className="text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
-              <img src={qr} alt={`QR code to join game ${room.code}`} className="h-[min(40vh,320px)] w-[min(40vh,320px)]" />
-              <p className={`${LABEL} mt-3 text-ink-fade`}>Or scan to join</p>
-            </div>
-          )}
+          <div className="mt-[5vh]">
+            <SeatBoard size="tv" players={players} seats={seats} stamp={full ? 'full' : null} />
+          </div>
         </div>
       )}
 
@@ -165,7 +179,7 @@ export default function PartyTvPage() {
                   // Light rows, not solid black (2026-11-27: a column of black bars was too heavy for
                   // the room's screen). Sent is a paper row with a red tick; still thinking is faded.
                   <li key={p.id} className={`flex items-center justify-between border px-4 py-2 font-display text-[clamp(1.4rem,2.4vw,2.2rem)] uppercase ${p.submitted ? 'border-ink/20 bg-stock-lit text-ink' : 'border-dashed border-ink/20 text-ink-fade/70'}`}>
-                    <span>{p.name}</span>
+                    <PlayerName name={p.name} bot={p.is_bot} />
                     <span className={`${LABEL} ${p.submitted ? 'text-overprint' : ''}`}>{p.submitted ? '✓ Sent' : 'Thinking'}</span>
                   </li>
                 ))}
@@ -194,7 +208,7 @@ export default function PartyTvPage() {
       {(room.state === 'table' || room.state === 'finished') && (
         <div className="pt-[3vh]">
           {room.state === 'finished' && (
-            <Champion table={state?.players_table ?? []} endedEarly={room.ended_early} />
+            <Champion table={state?.players_table ?? []} endedEarly={room.ended_early} bots={bots} />
           )}
           {/* The players' league only. The teams' league added numbers without adding anything for the
               room (2026-11-25); it stays on the phones' tables screen for anyone curious. */}
@@ -208,7 +222,7 @@ export default function PartyTvPage() {
                     className={`border-t border-ink/20 ${room.state === 'finished' && !room.ended_early && p.position === 1 ? 'bg-stock-lit text-overprint' : ''}`}
                   >
                     <td className="w-14 py-2 text-ink-fade">{p.position}</td>
-                    <td className="font-display uppercase">{p.name}</td>
+                    <td className="font-display uppercase"><PlayerName name={p.name} bot={bots.has(p.player_id)} /></td>
                     <td className="text-right text-ink-fade">+{p.round_points}</td>
                     <td className="w-24 text-right text-[1.2em]">{p.points}</td>
                   </tr>
@@ -227,7 +241,7 @@ export default function PartyTvPage() {
   confetti in the coupon's inks, a four-note fanfare. Level at the top is JOINT CHAMPIONS. A game the
   host ended early gets no celebration - it was stopped, not won - only who was leading.
 */
-function Champion({ table, endedEarly }: { table: { player_id: number; name: string; points: number; position: number }[]; endedEarly: boolean }) {
+function Champion({ table, endedEarly, bots }: { table: { player_id: number; name: string; points: number; position: number }[]; endedEarly: boolean; bots: Set<number> }) {
   const winners = table.filter((p) => p.position === 1);
   const celebrate = !endedEarly && winners.length > 0;
   useFanfare(celebrate);
@@ -253,7 +267,7 @@ function Champion({ table, endedEarly }: { table: { player_id: number; name: str
           {winners.length > 1 ? 'Joint champions' : 'Champion'}
         </p>
         <h1 className="mt-2 font-display text-[clamp(4.5rem,13vw,12rem)] font-semibold uppercase leading-[0.85] text-ink">
-          {winners.map((w) => w.name).join(' & ')}
+          {winners.map((w, i) => <span key={w.player_id}>{i > 0 ? ' & ' : ''}<PlayerName name={w.name} bot={bots.has(w.player_id)} /></span>)}
         </h1>
         <p className="mt-6 font-data text-[clamp(1.6rem,3vw,2.8rem)] text-ink">{winners[0].points} points</p>
       </div>

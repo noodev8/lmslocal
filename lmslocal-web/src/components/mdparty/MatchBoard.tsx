@@ -12,6 +12,7 @@
 */
 
 import type { PartyFixture } from '@/lib/api';
+import { PlayerName } from './Seats';
 import { provisionalPoints, type Crowd, type RevealPosition } from '@/lib/mdpartyReveal';
 
 export default function MatchBoard({
@@ -20,6 +21,7 @@ export default function MatchBoard({
   pos,
   crowd,
   nameOf,
+  isBot = () => false,
   litSide,
   compact = false,
   highlightId,
@@ -29,6 +31,8 @@ export default function MatchBoard({
   pos: RevealPosition;
   crowd: Crowd[] | null;
   nameOf: (playerId: number) => string;
+  /** A computer player, marked beside its name (2026-11-29). */
+  isBot?: (playerId: number) => boolean;
   /** The side that has just scored, lit red for a moment. */
   litSide: 'home' | 'away' | null;
   compact?: boolean;
@@ -63,7 +67,7 @@ export default function MatchBoard({
                 <p className={`mt-1.5 ${sz.names}`}>
                   {who.length
                     ? who.map((id, i) => (
-                      <span key={id} className={id === highlightId ? 'font-bold' : ''}>{i > 0 ? ', ' : ''}{nameOf(id)}</span>
+                      <span key={id} className={id === highlightId ? 'font-bold' : ''}>{i > 0 ? ', ' : ''}<PlayerName name={nameOf(id)} bot={isBot(id)} /></span>
                     ))
                     : <span className="text-ink-fade">Nobody</span>}
                 </p>

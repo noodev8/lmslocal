@@ -21,8 +21,10 @@ lmslocal-web/src/lib/mdpartyReveal.ts, which must agree). Kept apart from servic
 so changing one game's scoring can never change the other's by accident (§1).
 
 SINCE 2026-11-25, A GAME OF SIX (§2):
-  - Every room has six players. A human takes a seat; any seat no human takes is a bot, who plays
-    exactly like a person (ordinary names, nothing on screen says bot).
+  - Every game has six players. A human takes a seat; any seat no human has taken when the host
+    starts becomes a computer player (2026-11-29: until then the lobby shows it empty). A computer
+    player plays like a person and is marked as a computer on every screen (2026-11-29; it was
+    unmarked from 2026-11-25).
   - Every player must pick a winner in every match: no blanks.
   - YOUR TEAM WINS: you score the number of players who picked the OTHER team. Back City with four
     others and City win: 1. Back Hull on your own and Hull win: 5. Bravery pays by itself.
@@ -48,8 +50,8 @@ is never gated: a player only ever reaches one through a host who could create i
 const PARTY_PREVIEW_HOST_IDS = [50];
 
 const ROUND_OPTIONS = [2, 3, 4]; // 2026-11-27, with six-fixture rounds (§2); was 1, 2 or 3
-// Six seats, always (2026-11-25): a human takes one, a bot fills any other. The scoring counts
-// players, so the room is always the same size.
+// Six seats, always (2026-11-25): a human takes one, a bot fills any other at the start. The scoring
+// counts players, so the game is always the same size.
 const SEATS = 6;
 const MAX_PLAYERS = SEATS;
 // 1, so the host can play a game on their own (Andreas, 2026-11-24: play it alone first, to see
@@ -57,7 +59,7 @@ const MAX_PLAYERS = SEATS;
 const MIN_PLAYERS_TO_START = 1;
 const NAME_MAX = 20;
 const ROOM_LIFETIME_HOURS = 24;
-// Ordinary names for the bots: nothing on screen marks a seat as a bot (2026-11-25).
+// Ordinary names for the bots; every screen marks them as computer players (2026-11-29).
 const BOT_NAMES = ['Nan', 'Grandad', 'Uncle Pete', 'Auntie Sue', 'Jack', 'Priya', 'Tom', 'Ellie', 'Mo', 'Hannah',
   'Leo', 'Dave', 'Sian', 'Raj', 'Megan', 'Ollie', 'Fran', 'Kofi', 'Beth', 'Sam'];
 
@@ -404,7 +406,7 @@ async function buildState(db, room, player) {
   const [teams, playersRes, roundsRes, predictionsRes, clockRes, bankersRes] = await Promise.all([
     gameTeams(db, room),
     db.query(
-      `SELECT p.id, p.display_name, p.is_host,
+      `SELECT p.id, p.display_name, p.is_host, p.is_bot,
               EXISTS (SELECT 1 FROM mdparty_submission s JOIN mdparty_round r ON r.id = s.round_id
                       WHERE s.player_id = p.id AND r.room_id = p.room_id AND r.round_number = $2) AS submitted
        FROM mdparty_player p WHERE p.room_id = $1 AND p.removed_at IS NULL ORDER BY p.joined_at, p.id`,
@@ -494,10 +496,12 @@ async function buildState(db, room, player) {
       rounds_total: room.rounds_total,
       current_round: room.current_round,
       version: room.version,
-      ended_early: room.ended_early
+      ended_early: room.ended_early,
+      // How many seats a game has, so the screens draw the seat board from the rule, not a copy.
+      seats: SEATS
     },
     me: player ? { player_id: player.id, name: player.display_name, is_host: player.is_host } : null,
-    players: players.map((p) => ({ id: p.id, name: p.display_name, is_host: p.is_host, submitted: p.submitted })),
+    players: players.map((p) => ({ id: p.id, name: p.display_name, is_host: p.is_host, is_bot: p.is_bot, submitted: p.submitted })),
     round,
     server_now: clockRes.rows[0].now,
     players_table: playersTable(players, predictionsRes.rows, room.current_round, bankers),

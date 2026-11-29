@@ -26,9 +26,11 @@ Success Response otherwise (ALWAYS HTTP 200):
   "return_code": "SUCCESS",
   "unchanged": false,
   "token_valid": true,                 // boolean, false if a token was sent but holds no place (removed, or wrong room)
-  "room": { "code": "KXBRT", "state": "open", "rounds_total": 6, "current_round": 2, "version": 18, "ended_early": false },
+  "room": { "code": "KXBRT", "state": "open", "rounds_total": 6, "current_round": 2, "version": 18, "ended_early": false,
+            "seats": 6 },                // how many seats a game has (§2)
   "me": { "player_id": 42, "name": "Nan", "is_host": false },     // null on the TV or without a valid token
-  "players": [ { "id": 41, "name": "Dad", "is_host": true, "submitted": true } ],
+  "players": [ { "id": 41, "name": "Dad", "is_host": true, "is_bot": false, "submitted": true } ],
+                                       // is_bot: a computer player; there are none until the game starts
   "server_now": "2026-11-24T20:31:07.412Z",   // the database clock now, for working out the reveal's minute
   "round": {                           // null in the lobby
     "number": 2,

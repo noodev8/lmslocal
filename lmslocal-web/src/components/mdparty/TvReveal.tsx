@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LABEL } from '@/lib/design';
 import MatchBoard from './MatchBoard';
+import { PlayerName } from './Seats';
 import type { PartyFixture, PartyPlayersRow } from '@/lib/api';
 import {
   LEAGUE_MOVES_ON_GOALS, goalMoment, liveStandings, revealedCount, scoreAt, useRevealPosition, useTeleprinterSound, type Crowd,
@@ -41,7 +42,7 @@ export default function TvReveal({
 }: {
   fixtures: PartyFixture[];
   crowd: Crowd[] | null;
-  players: { id: number; name: string }[];
+  players: { id: number; name: string; is_bot?: boolean }[];
   /** The players' table from the server, which already counts this round in full. */
   table: PartyPlayersRow[];
   lockedAt: string | null;
@@ -55,6 +56,8 @@ export default function TvReveal({
   const { chime } = useTeleprinterSound(sound && !onPhone);
 
   const nameOf = (id: number) => players.find((p) => p.id === id)?.name ?? '';
+  // Computer players are marked wherever a name is (2026-11-29).
+  const isBot = (id: number) => players.find((p) => p.id === id)?.is_bot === true;
   const match = fixtures[pos.index];
 
 
@@ -122,7 +125,7 @@ export default function TvReveal({
 
         {match && pos.phase !== 'countdown' && pos.phase !== 'done' && (
           <div className="mt-4">
-            <MatchBoard match={match} score={score} pos={pos} crowd={crowd} nameOf={nameOf} litSide={litSide} compact={onPhone} />
+            <MatchBoard match={match} score={score} pos={pos} crowd={crowd} nameOf={nameOf} isBot={isBot} litSide={litSide} compact={onPhone} />
           </div>
         )}
 
@@ -150,7 +153,7 @@ export default function TvReveal({
                 two narrow number columns. Five fixed columns had left a name "And..." (2026-11-25). */}
               <span className={`w-8 shrink-0 font-data ${S.pos} text-ink-fade`}>{r.position}</span>
               <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                <span className={`truncate font-display ${S.name} uppercase`}>{r.name}</span>
+                <PlayerName name={r.name} bot={isBot(r.player_id)} className={`truncate font-display ${S.name} uppercase`} />
                 {showMoves && r.move !== 0 && (
                   <span className={`shrink-0 font-data ${S.small} ${r.move > 0 ? 'text-moss' : 'text-overprint'}`}>
                     {r.move > 0 ? '▲' : '▼'}

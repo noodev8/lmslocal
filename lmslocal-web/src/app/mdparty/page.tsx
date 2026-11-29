@@ -4,11 +4,18 @@
   Matchday Party — the phone screen (docs/matchday-party.md §3).
 
   ONE SCREEN FOR EVERY PLAYER, host included, and the same game whatever the number of players: the
-  real engine and routes, 1 to MAX_PLAYERS (8) in a room. Playing alone is simply a room with only
+  real engine and routes, six seats in a room. Playing alone is simply a room with only
   the host in it - there is no solo mode (Andreas, 2026-11-24).
 
   - The HOST creates the game (signed in; preview hosts only) and gets the controls.
-  - EVERYONE ELSE joins with the room code and a name, no account. /mdparty?code=ABCDE fills the code in.
+  - EVERYONE ELSE joins with the room code and a name, no account. /mdparty?code=ABCDE (the QR code
+    and the invite link) fills the code in.
+
+  JOINING IS SEEN, NOT READ (2026-11-29, §5). A phone with a code shows the game's six seats before
+  anyone types - who is in, which seats are free - and then asks only for a name. A full game, or one
+  that has kicked off, shows the same seats with a stamp across them and asks for nothing. The host's
+  lobby is the same seats, the QR code and an invite link, and Start drawn as what it will do: the
+  people in, and a computer for each seat still empty. No computer player exists until Start.
 
   Each device keeps its room code and player token in localStorage (mdparty_session), so a refresh
   carries on the same game. The page polls the room's state every two seconds with the version it
@@ -28,7 +35,8 @@ import TvReveal from '@/components/mdparty/TvReveal';
 import { Confetti } from '@/components/mdparty/Celebration';
 import { clockOffset, ordinal, useRevealPosition } from '@/lib/mdpartyReveal';
 import { outcomeWord, signedPoints } from '@/lib/games';
-import { LABEL, EYEBROW, HEADING, PANEL, BTN_PRIMARY } from '@/lib/design';
+import { LABEL, EYEBROW, HEADING, PANEL, BTN_PRIMARY, BTN_OUTLINE } from '@/lib/design';
+import { PlayerName, SeatBoard, SeatStrip, type SeatStamp } from '@/components/mdparty/Seats';
 
 const SESSION_KEY = 'mdparty_session';
 type Session = { code: string; player_token: string };
@@ -66,7 +74,7 @@ function toStripFixture(f: PartyFixture, chosen: number | undefined, banker = fa
   };
 }
 
-function League({ table, meId, final }: { table: PartyPlayersRow[]; meId: number | undefined; final: boolean }) {
+function League({ table, meId, final, bots }: { table: PartyPlayersRow[]; meId: number | undefined; final: boolean; bots: Set<number> }) {
   return (
     <div className="mt-8">
       <h2 className={`${HEADING} text-3xl`}>{final ? 'Final table' : 'The league'}</h2>
@@ -80,7 +88,7 @@ function League({ table, meId, final }: { table: PartyPlayersRow[]; meId: number
           {table.map((p) => (
             <tr key={p.player_id} className={`border-t border-ink/20 ${p.player_id === meId ? 'font-semibold' : ''}`}>
               <td className="py-2 font-data">{p.position}</td>
-              <td>{p.name}</td>
+              <td><PlayerName name={p.name} bot={bots.has(p.player_id)} /></td>
               <td className="text-right font-data text-moss">{p.round_points < 0 ? `\u2212${-p.round_points}` : `+${p.round_points}`}</td>
               <td className="text-right font-data text-lg">{p.points}</td>
             </tr>
@@ -109,6 +117,13 @@ export default function PartyPage() {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinName, setJoinName] = useState('');
+  // The game a phone is about to join, looked up by its code before anyone types a name, so the
+  // seats are on screen first (2026-11-29). Polled, so a seat filling elsewhere shows here too.
+  const [lookCode, setLookCode] = useState<string | null>(null);
+  const [look, setLook] = useState<PartyState | null>(null);
+  const [lookMissing, setLookMissing] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const versionRef = useRef<number | undefined>(undefined);
   // This device's clock against the server's, so the reveal runs on the room's one clock (§6).
   const [offsetMs, setOffsetMs] = useState(0);
@@ -132,7 +147,10 @@ export default function PartyPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const fromLink = params.get('code');
-    if (fromLink) setJoinCode(fromLink.toUpperCase());
+    if (fromLink) {
+      setJoinCode(fromLink.toUpperCase());
+      setLookCode(fromLink.trim().toUpperCase());
+    }
     const saved = loadSession();
     if (params.get('new') !== null) {
       setStartingNew(true);
@@ -147,6 +165,8 @@ export default function PartyPage() {
         .catch(() => {});
       return;
     }
+    // A link to a different game (a new QR scanned) wins over the one this phone remembers.
+    if (saved && fromLink && saved.code !== fromLink.trim().toUpperCase()) return;
     setSession(saved);
   }, []);
 
@@ -164,6 +184,14 @@ export default function PartyPage() {
         return;
       }
       if (data.return_code !== 'SUCCESS' || data.unchanged) return;
+      // Taken out of the game by the host: this phone holds no seat any more, so it is back at the
+      // game's seats, as anyone arriving with the code would be.
+      if (data.token_valid === false) {
+        forgetSession();
+        setJoinCode(s.code);
+        setLookCode(s.code);
+        return;
+      }
       versionRef.current = data.room?.version;
       const offset = clockOffset(data.server_now);
       if (offset !== null) setOffsetMs(offset);
@@ -179,6 +207,37 @@ export default function PartyPage() {
     const id = setInterval(() => refresh(session), 2000);
     return () => clearInterval(id);
   }, [session, refresh]);
+
+  // The game behind a code, for a phone that has not joined it yet.
+  const lookUp = useCallback(async (c: string) => {
+    try {
+      const res = await partyApi.state(c);
+      if (res.data.return_code === 'PARTY_NOT_FOUND') { setLookMissing(true); setLook(null); return; }
+      if (res.data.return_code !== 'SUCCESS' || res.data.unchanged) return;
+      setLookMissing(false);
+      setLook(res.data);
+    } catch {
+      // Retried on the next poll.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session || startingNew || !lookCode) return;
+    setLook(null);
+    setLookMissing(false);
+    lookUp(lookCode);
+    const id = setInterval(() => lookUp(lookCode), 2000);
+    return () => clearInterval(id);
+  }, [session, startingNew, lookCode, lookUp]);
+
+  const otherCode = () => {
+    setLookCode(null);
+    setLook(null);
+    setLookMissing(false);
+    setJoinCode('');
+    setNameError(null);
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+  };
 
   // A fresh coupon for each round, seeded from anything already sent.
   useEffect(() => {
@@ -242,14 +301,24 @@ export default function PartyPage() {
   };
 
   const joinGame = async () => {
+    if (!lookCode) return;
     setBusy(true);
     setError(null);
+    setNameError(null);
     try {
-      const res = await partyApi.join(joinCode.trim(), joinName);
-      if (res.data.return_code === 'SUCCESS' && res.data.player_token) {
-        startSession({ code: joinCode.trim().toUpperCase(), player_token: res.data.player_token });
+      const res = await partyApi.join(lookCode, joinName);
+      const rc = res.data.return_code;
+      if (rc === 'SUCCESS' && res.data.player_token) {
+        setLookCode(null);
+        setLook(null);
+        startSession({ code: lookCode, player_token: res.data.player_token });
+      } else if (rc === 'ROOM_FULL' || rc === 'GAME_ALREADY_STARTED' || rc === 'PARTY_NOT_FOUND') {
+        // The last seat went, or the game kicked off, while this phone was typing: the seats say so.
+        await lookUp(lookCode);
+      } else if (rc === 'NAME_TAKEN' || rc === 'INVALID_NAME') {
+        setNameError(res.data.message || rc);
       } else {
-        setError(res.data.message || res.data.return_code);
+        setError(res.data.message || rc);
       }
     } catch {
       setError('Could not reach the server. Try again.');
@@ -294,6 +363,28 @@ export default function PartyPage() {
   const stillToSend = (state?.players ?? []).filter((p) => !p.submitted).map((p) => p.name);
   const everyoneSent = (state?.players?.length ?? 0) > 0 && stillToSend.length === 0;
   const lastRound = (room?.current_round ?? 0) >= (room?.rounds_total ?? 0);
+  const seats = room?.seats ?? 6;
+  const bots = new Set((state?.players ?? []).filter((p) => p.is_bot).map((p) => p.id));
+  const hostName = state?.players?.find((p) => p.is_host)?.name ?? 'the host';
+  const lobbyFull = room?.state === 'lobby' && (state?.players?.length ?? 0) >= seats;
+
+  // The invite for someone not in the room: the phone's own share sheet (WhatsApp, Messages), or the
+  // link copied where there is none. The same link as the QR code.
+  const sendInvite = async () => {
+    if (!room) return;
+    const url = `${window.location.origin}/mdparty?code=${room.code}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Matchday Party', text: 'Join my Matchday Party game', url }); } catch { /* closed */ }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError(`Copy this link: ${url}`);
+    }
+  };
   // The join QR on the host's own phone too (2026-11-29), so a game without a TV needs no typing:
   // the others scan it off the host's screen. Same link and look as the TV's (mdparty/tv).
   const [joinQr, setJoinQr] = useState<string | null>(null);
@@ -351,44 +442,91 @@ export default function PartyPage() {
         )}
 
         {/* ------------------------------------------------------------ join */}
-        {!session && !startingNew && (
+        {/* No code yet: one box, and the fifth letter looks the game up - no button to press. */}
+        {!session && !startingNew && !lookCode && (
           <section className={`${PANEL} mb-8 p-6 sm:p-8`}>
             <p className={`${EYEBROW} text-overprint`}>Joining a game?</p>
-            <h1 className={`${HEADING} mt-3 text-4xl`}>Put the code in</h1>
-            <p className="mt-3 text-[16px] text-ink-fade">It is on the host&apos;s screen. No account needed.</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <input
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                placeholder="CODE"
-                maxLength={5}
-                autoComplete="off"
-                aria-label="Room code"
-                className="w-32 rounded-sm border border-ink/40 bg-stock px-3 py-3 font-data text-xl uppercase tracking-[0.15em] focus:border-ink focus:outline-none"
-              />
-              <input
-                value={joinName}
-                onChange={(e) => setJoinName(e.target.value)}
-                placeholder="Your name"
-                maxLength={20}
-                autoComplete="off"
-                aria-label="Your name"
-                className="w-48 rounded-sm border border-ink/40 bg-stock px-3 py-3 text-[17px] focus:border-ink focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={joinGame}
-                disabled={busy || joinCode.trim().length !== 5 || !joinName.trim()}
-                className={`${BTN_PRIMARY} px-6 py-3 text-xl disabled:opacity-40`}
-              >
-                Join
+            <h1 className={`${HEADING} mt-3 text-4xl`}>Type the game code</h1>
+            <input
+              value={joinCode}
+              onChange={(e) => {
+                const v = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+                setJoinCode(v);
+                if (v.length === 5) setLookCode(v);
+              }}
+              placeholder="ABCDE"
+              maxLength={5}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              aria-label="Game code"
+              className="mt-6 w-full max-w-xs rounded-sm border border-ink/40 bg-stock px-4 py-4 text-center font-data text-4xl uppercase tracking-[0.3em] placeholder:text-ink/20 focus:border-ink focus:outline-none"
+            />
+            <p className="mt-3 text-[15px] text-ink-fade">It is on the TV, or on the host&apos;s phone.</p>
+          </section>
+        )}
+
+        {/* A code: the game's seats first, then a name. Full or kicked off, the seats carry a stamp
+            and nothing is asked for (2026-11-29). */}
+        {!session && !startingNew && lookCode && (
+          <section className={`${PANEL} p-5 sm:p-8`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className={`${LABEL} text-ink-fade`}>Matchday Party &middot; <span className="font-data text-ink">{lookCode}</span></p>
+              <button type="button" onClick={otherCode} className={`${LABEL} text-ink-fade underline decoration-dotted underline-offset-4 hover:text-ink`}>
+                Other code
               </button>
             </div>
+            {lookMissing ? (
+              <div className="py-6 text-center">
+                <p className="font-data text-5xl tracking-[0.2em] text-ink-fade line-through decoration-overprint decoration-4">{lookCode}</p>
+                <p className="mt-4 text-[17px]">No game with this code.</p>
+                <button type="button" onClick={otherCode} className={`${BTN_PRIMARY} mt-6 px-6 py-3 text-xl`}>
+                  Type it again
+                </button>
+              </div>
+            ) : !look?.room ? (
+              <p className="py-12 text-center text-ink-fade">Finding the game&hellip;</p>
+            ) : (() => {
+              const lr = look.room;
+              const lp = look.players ?? [];
+              const n = lr.seats ?? 6;
+              const stamp: SeatStamp = lr.state === 'finished' ? 'finished' : lr.state !== 'lobby' ? 'started' : lp.length >= n ? 'full' : null;
+              return (
+                <>
+                  <div className="mt-5">
+                    <SeatBoard players={lp} seats={n} stamp={stamp} nextIsYou />
+                  </div>
+                  {stamp === null ? (
+                    <form onSubmit={(e) => { e.preventDefault(); if (joinName.trim()) joinGame(); }} className="mt-7">
+                      <label htmlFor="mdparty-name" className={`${LABEL} text-ink-fade`}>Your name</label>
+                      <input
+                        id="mdparty-name"
+                        value={joinName}
+                        onChange={(e) => { setJoinName(e.target.value); setNameError(null); }}
+                        maxLength={20}
+                        autoComplete="given-name"
+                        enterKeyHint="go"
+                        className="mt-2 w-full rounded-sm border border-ink/40 bg-stock px-4 py-3.5 font-data text-2xl focus:border-ink focus:outline-none"
+                      />
+                      {nameError && <p className="mt-2 border-l-2 border-overprint pl-3 text-[15px]">{nameError}</p>}
+                      <button type="submit" disabled={busy || !joinName.trim()} className={`${BTN_PRIMARY} mt-4 block w-full px-7 py-3.5 text-2xl disabled:opacity-40`}>
+                        Join
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="mt-6 text-center text-[17px]">
+                      {stamp === 'full' ? `All ${n} seats are taken.` : stamp === 'started' ? 'This game has already kicked off.' : 'This game has finished.'}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
           </section>
         )}
 
         {/* ------------------------------------------------------------ setup */}
-        {!session && (
+        {/* Not under a game someone is joining: a player arriving by QR sees that game alone. */}
+        {!session && (startingNew || !lookCode) && (
           <section className={`${PANEL} p-6 sm:p-8`}>
             <p className={`${EYEBROW} text-overprint`}>Hosting?</p>
             <h2 className={`${HEADING} mt-3 text-4xl`}>Start a Matchday Party</h2>
@@ -486,7 +624,7 @@ export default function PartyPage() {
                   {winners.length > 0 && (
                     <p className="mt-5 text-[17px]">
                       {room.ended_early ? 'Leading when it ended: ' : iWon ? '' : 'Winner: '}
-                      {!iWon && <strong>{winners.map((w) => w.name).join(' & ')}</strong>}
+                      {!iWon && <strong>{winners.map((w, i) => <span key={w.player_id}>{i > 0 ? ' & ' : ''}<PlayerName name={w.name} bot={bots.has(w.player_id)} /></span>)}</strong>}
                       {iWon && 'With '}
                       {winners[0].points} points.
                     </p>
@@ -499,67 +637,57 @@ export default function PartyPage() {
             })()}
 
             {/* ------------------------------------------------------------ lobby */}
+            {/* The seats are the lobby (2026-11-29): who is in, and what is still free. The host
+                also gets the QR code and an invite link while a seat is free, and Start drawn as
+                what it will do. Computer players are seated by Start and not before. */}
             {room.state === 'lobby' && (
-              <section className={`${PANEL} mt-6 p-6 sm:p-8`}>
-                <p className={`${LABEL} text-ink-fade`}>Room code</p>
-                <p className="mt-2 font-data text-6xl tracking-[0.15em]">{room.code}</p>
-                {isHost && (
-                  <p className="mt-4 text-[16px] text-ink-fade">
-                    Share this code. Players go to lmslocal.co.uk/mdparty and type it with their name - no account, no registering.
-                  </p>
-                )}
-                {isHost && joinQr && (
-                  <div className="mt-6 flex flex-col items-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
-                    <img src={joinQr} alt={`QR code to join game ${room.code}`} className="h-56 w-56" />
-                    <p className={`${LABEL} mt-2 text-ink-fade`}>Or scan to join</p>
+              <section className="mt-6 space-y-6">
+                <div className={`${PANEL} p-5 sm:p-6`}>
+                  <SeatBoard
+                    players={state?.players ?? []}
+                    seats={seats}
+                    meId={me?.player_id}
+                    stamp={lobbyFull ? 'full' : null}
+                    onRemove={isHost ? (id) => act(() => partyApi.remove(room.code, id)) : undefined}
+                  />
+                  {!isHost && (
+                    <p className="mt-5 flex items-center justify-center gap-2.5 text-[16px] text-ink-fade">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-ink-fade motion-reduce:animate-none" aria-hidden="true" />
+                      <span>Waiting for <strong className="text-ink">{hostName}</strong> to start</span>
+                    </p>
+                  )}
+                </div>
+
+                {isHost && !lobbyFull && (
+                  <div className={`${PANEL} flex items-center gap-5 p-5 sm:p-6`}>
+                    {joinQr && (
+                      // eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise
+                      <img src={joinQr} alt={`QR code to join game ${room.code}`} className="h-36 w-36 shrink-0 sm:h-44 sm:w-44" />
+                    )}
+                    <div className="min-w-0">
+                      <p className={`${LABEL} text-ink-fade`}>Scan to join</p>
+                      <p className="mt-1 font-data text-4xl tracking-[0.15em]">{room.code}</p>
+                      <button type="button" onClick={sendInvite} className={`${BTN_OUTLINE} mt-4`}>
+                        {copied ? 'Link copied' : 'Send invite link'}
+                      </button>
+                    </div>
                   </div>
                 )}
-                {!isHost && (
-                  <p className="mt-4 text-[16px] text-ink-fade">You&apos;re in. The host starts the game when everyone is ready.</p>
-                )}
-                <p className={`${LABEL} mt-8 text-ink-fade`}>In the room</p>
-                <ul className="mt-3 space-y-1.5">
-                  {state?.players?.map((p) => (
-                    <li key={p.id} className="text-[17px]">
-                      {p.name}
-                      {/* A bordered tag, not plain text after the name: "Sam host" read as part of the name. */}
-                      {p.is_host && (
-                        <span className={`${LABEL} ml-2 inline-block rounded border border-ink-fade px-1.5 py-0.5 align-middle text-ink-fade`}>
-                          Host
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+
                 {isHost && (
-                  <ol className="mt-6 space-y-4 text-[16px]">
-                    <li className="flex gap-3">
-                      <span className="font-data text-overprint">1</span>
-                      <span>
-                        Put it on the TV: open <span className="font-data">lmslocal.co.uk/mdparty/tv</span> in the TV&apos;s
-                        browser and type the code, or{' '}
-                        <a href={`/mdparty/tv?code=${room.code}`} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-overprint">
-                          open the TV screen in a new tab
-                        </a>
-                        .
-                      </span>
-                    </li>
-                    <li className="flex gap-3">
-                      <span className="font-data text-overprint">2</span>
-                      <span>Everyone joins on their phone: scan the QR code above (or the TV&apos;s), or type the code. A game is always six players: anyone joining takes a seat, and the seats nobody takes are filled for you.</span>
-                    </li>
-                    <li className="flex gap-3">
-                      <span className="font-data text-overprint">3</span>
-                      <span>Start when everyone is in. On your own? Start now: the other five seats are already filled.</span>
-                    </li>
-                  </ol>
-                )}
-                {!isHost && <p className="mt-8 text-[16px]">Waiting for the host to start the game.</p>}
-                {isHost && (
-                  <button type="button" onClick={() => act(() => partyApi.start(room.code))} disabled={busy} className={`${BTN_PRIMARY} mt-8 px-7 py-3.5 text-2xl disabled:opacity-50`}>
-                    Start the game
-                  </button>
+                  <div className="pt-2 text-center">
+                    <SeatStrip people={state?.players?.length ?? 1} seats={seats} />
+                    <button type="button" onClick={() => act(() => partyApi.start(room.code))} disabled={busy} className={`${BTN_PRIMARY} mt-4 block w-full px-7 py-3.5 text-2xl disabled:opacity-50`}>
+                      Start the game
+                    </button>
+                    <p className="mt-5 text-[14px] text-ink-fade">
+                      On a TV:{' '}
+                      <a href={`/mdparty/tv?code=${room.code}`} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-ink">
+                        open the TV screen
+                      </a>
+                      , or type <span className="font-data text-ink">lmslocal.co.uk/mdparty/tv</span> in its browser.
+                    </p>
+                  </div>
                 )}
               </section>
             )}
@@ -734,7 +862,7 @@ export default function PartyPage() {
                 straight to the next round. */}
             {(room.state === 'table' || room.state === 'finished') && (
               <section className="mx-auto max-w-xl">
-                <League table={state?.players_table ?? []} meId={me?.player_id} final={room.state === 'finished'} />
+                <League table={state?.players_table ?? []} meId={me?.player_id} final={room.state === 'finished'} bots={bots} />
               </section>
             )}
 

@@ -39,8 +39,8 @@ Business Logic:
 - One live game per host. Creating a room finishes any other room this host has not finished: a
   host starting a new game has left the old one, and the host leaving ends the game (§10).
 - The host's player name is their account display name, cut to the 20-character limit.
-- The other five seats are filled with bots straight away (§2: always six). People who join take a
-  bot's seat.
+- No computer players yet (2026-11-29): the lobby shows the empty seats, so the host can see who
+  has joined. Seats nobody takes become computer players when the host starts (start-mdparty-game).
 - The room is deleted ROOM_LIFETIME_HOURS after creation by scripts/prune-mdparty-rooms.js.
 =======================================================================================================================================
 */
@@ -104,7 +104,6 @@ router.post('/', verifyToken, async (req, res) => {
         [room.id, userId, name, hash]
       )).rows[0];
 
-      await party.fillSeatsWithBots(client, room.id);
 
       return {
         return_code: 'SUCCESS',

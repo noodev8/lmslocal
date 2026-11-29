@@ -32,7 +32,7 @@ Return Codes:
 "INVALID_NAME"          - nothing usable in the name once tidied
 "PARTY_NOT_FOUND"       - no live room with that code
 "GAME_ALREADY_STARTED"  - joining closes when the host starts the game (§10: no late joiners)
-"ROOM_FULL"             - MAX_PLAYERS (8) already in the room; the message suggests teaming up
+"ROOM_FULL"             - all SEATS (6) taken by people. The phone shows the full seat board before anyone types
 "NAME_TAKEN"            - somebody in the room already has that name
 "RATE_LIMIT_EXCEEDED"   - too many joins from this address (server.js partyJoinLimit)
 "SERVER_ERROR"          - unexpected server error
@@ -40,8 +40,8 @@ Return Codes:
 Business Logic:
 - Public and unauthenticated, like the competition join lookup, so it is rate limited in server.js.
 - Names are unique in a room, ignoring case: the TV is how people tell each other apart.
-- A room always has six players: a person joining takes a bot's seat, and the room is full only when
-  all six seats are people (§2).
+- A game has six seats (§2). In the lobby every player is a person: computer players fill the empty
+  seats only when the host starts (start-mdparty-game, 2026-11-29). Full means six people.
 - The room row is locked for the join, so two people cannot take the last place or the same name.
 =======================================================================================================================================
 */
@@ -70,25 +70,15 @@ router.post('/', async (req, res) => {
       }
 
       const players = (await client.query(
-        'SELECT id, LOWER(display_name) AS name, is_bot FROM mdparty_player WHERE room_id = $1 AND removed_at IS NULL',
+        'SELECT LOWER(display_name) AS name FROM mdparty_player WHERE room_id = $1 AND removed_at IS NULL',
         [room.id]
       )).rows;
-      // A person takes a bot's seat (§2: always six). Full only when all six are people.
-      const people = players.filter((p) => !p.is_bot);
-      if (people.length >= party.MAX_PLAYERS) {
-        return {
-          return_code: 'ROOM_FULL',
-          message: `This game has its ${party.MAX_PLAYERS} players. Team up with someone already in and play on their phone together.`
-        };
+      if (players.length >= party.SEATS) {
+        return { return_code: 'ROOM_FULL', message: `All ${party.SEATS} seats are taken` };
       }
-      if (people.some((p) => p.name === name.toLowerCase())) {
+      if (players.some((p) => p.name === name.toLowerCase())) {
         return { return_code: 'NAME_TAKEN', message: 'Somebody here already has that name. Try another' };
       }
-      // The bot whose seat this is: one with the same name if there is one, so the names stay unique,
-      // otherwise any. Bots have not played yet in the lobby, so the row simply goes.
-      const seat = players.find((p) => p.is_bot && p.name === name.toLowerCase()) || players.find((p) => p.is_bot);
-      if (seat) await client.query('DELETE FROM mdparty_player WHERE id = $1', [seat.id]);
-
       const { token, hash } = party.newPlayerToken();
       const player = (await client.query(
         'INSERT INTO mdparty_player (room_id, display_name, token_hash) VALUES ($1, $2, $3) RETURNING id',
