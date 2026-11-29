@@ -582,14 +582,11 @@ export default function DashboardPage() {
                             Made or not made, never "7 of 10": skipping a match is allowed, so a
                             player who predicted seven has done what the round asks of them. */}
                         {isMatchday && competition.is_participant && standing && standing.position !== null && !competitionStatus.isComplete && (
-                          <p className="mb-3 font-display text-2xl uppercase tracking-[0.03em] text-ink">
-                            {ordinal(standing.position)}
-                            <span className="text-ink-fade"> of {standing.players}</span>
-                            <span className="mx-2 text-ink/30">&middot;</span>
-                            {standing.total} pts
-                            {standing.provisional && (
-                              <span className={`${LABEL} ml-2 align-middle text-ink-fade`}>so far</span>
-                            )}
+                          // A sentence, not a scoreline: the player count is already on the
+                          // "playing" line below, so position and points are the only numbers here.
+                          <p className="mb-3 text-[17px] text-ink-fade">
+                            You&rsquo;re <span className="font-semibold text-ink">{ordinal(standing.position)}</span>, on{' '}
+                            <span className="font-semibold text-ink">{standing.total}</span> {standing.total === 1 ? 'point' : 'points'}
                           </p>
                         )}
 

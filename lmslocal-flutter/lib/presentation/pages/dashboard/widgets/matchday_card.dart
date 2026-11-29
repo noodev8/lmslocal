@@ -105,20 +105,24 @@ class MatchdayCard extends StatelessWidget {
                     !isComplete &&
                     standing != null &&
                     standing.position != null) ...[
-                  Text.rich(TextSpan(children: [
-                    TextSpan(text: ordinal(standing.position!).toUpperCase(), style: CouponTheme.heading(26)),
-                    TextSpan(
-                      text: ' OF ${standing.players}',
-                      style: CouponTheme.heading(26).copyWith(color: CouponTheme.inkFade),
-                    ),
-                    TextSpan(
-                      text: '  ·  ',
-                      style: CouponTheme.heading(26).copyWith(color: CouponTheme.ink.withValues(alpha: 0.3)),
-                    ),
-                    TextSpan(text: '${standing.total ?? 0} PTS', style: CouponTheme.heading(26)),
-                    if (standing.provisional)
-                      const TextSpan(text: '   SO FAR', style: CouponTheme.label),
-                  ])),
+                  // A sentence, not a scoreline: the player count is already on the
+                  // "playing" line below, so position and points are the only numbers here.
+                  Text.rich(TextSpan(
+                    style: CouponTheme.bodyText.copyWith(fontSize: 17, color: CouponTheme.inkFade),
+                    children: [
+                      const TextSpan(text: "You're "),
+                      TextSpan(
+                        text: ordinal(standing.position!),
+                        style: const TextStyle(fontWeight: FontWeight.w600, color: CouponTheme.ink),
+                      ),
+                      const TextSpan(text: ', on '),
+                      TextSpan(
+                        text: '${standing.total ?? 0}',
+                        style: const TextStyle(fontWeight: FontWeight.w600, color: CouponTheme.ink),
+                      ),
+                      TextSpan(text: (standing.total ?? 0) == 1 ? ' point' : ' points'),
+                    ],
+                  )),
                   const SizedBox(height: 10),
                 ],
 

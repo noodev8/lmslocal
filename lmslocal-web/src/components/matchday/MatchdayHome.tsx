@@ -223,12 +223,9 @@ export default function MatchdayHome({ competition }: { competition: Competition
           >
             <div>
               <p className={`${LABEL} text-ink-fade`}>Your position</p>
-              <p className="mt-1 font-display text-3xl uppercase text-ink">
-                {ordinal(me.position)} <span className="text-ink-fade">of {table?.table.length}</span>
-                <span className="mx-2 text-ink/30">&middot;</span>
-                {me.total} pts
-              </p>
-              {me.provisional && <p className="mt-0.5 text-[13px] text-ink-fade">Includes this round so far</p>}
+              {/* No "of N": the table is one tap away and says it. */}
+              <p className="mt-1 font-display text-3xl uppercase text-ink">{ordinal(me.position)}</p>
+              <p className="text-[15px] text-ink-fade">{me.total} {me.total === 1 ? 'point' : 'points'}</p>
             </div>
             <span className={`${LABEL} flex flex-none items-center gap-1 text-ink-fade`}>
               The table

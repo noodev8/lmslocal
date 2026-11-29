@@ -333,25 +333,12 @@ class _MatchdayHomePageState extends State<MatchdayHomePage> {
                   children: [
                     const Text('YOUR POSITION', style: CouponTheme.label),
                     const SizedBox(height: 4),
-                    Text.rich(TextSpan(children: [
-                      TextSpan(text: ordinal(me.position).toUpperCase(), style: CouponTheme.heading(30)),
-                      TextSpan(
-                        text: ' OF ${table.rows.length}',
-                        style: CouponTheme.heading(30).copyWith(color: CouponTheme.inkFade),
-                      ),
-                      TextSpan(
-                        text: '  ·  ',
-                        style: CouponTheme.heading(30).copyWith(color: CouponTheme.ink.withValues(alpha: 0.3)),
-                      ),
-                      TextSpan(text: '${me.total} PTS', style: CouponTheme.heading(30)),
-                    ])),
-                    if (me.provisional) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'Includes this round so far',
-                        style: CouponTheme.bodyText.copyWith(fontSize: 13, color: CouponTheme.inkFade),
-                      ),
-                    ],
+                    // No "of N": the table is one tap away and says it.
+                    Text(ordinal(me.position).toUpperCase(), style: CouponTheme.heading(30)),
+                    Text(
+                      '${me.total} ${me.total == 1 ? 'point' : 'points'}',
+                      style: CouponTheme.bodyText.copyWith(fontSize: 15, color: CouponTheme.inkFade),
+                    ),
                   ],
                 ),
               ),
