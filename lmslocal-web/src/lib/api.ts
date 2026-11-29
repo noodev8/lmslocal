@@ -851,6 +851,11 @@ export const partyApi = {
   showTable: (code: string) => api.post<PartyResult>('/show-mdparty-table', { code }),
   nextRound: (code: string) => api.post<PartyResult>('/next-mdparty-round', { code }),
   end: (code: string) => api.post<PartyResult>('/end-mdparty-game', { code }),
+  // The signed-in host's game in play, found by account rather than this browser (2026-11-29).
+  mine: () =>
+    api.get<{ return_code: string; message?: string; game?: { code: string; state: string; current_round: number; rounds_total: number } | null }>('/get-my-mdparty-game'),
+  resume: (code: string) =>
+    api.post<{ return_code: string; message?: string; code?: string; player_token?: string; player_id?: number }>('/resume-mdparty-game', { code }),
   remove: (code: string, player_id: number) => api.post<PartyResult>('/remove-mdparty-player', { code, player_id }),
 };
 

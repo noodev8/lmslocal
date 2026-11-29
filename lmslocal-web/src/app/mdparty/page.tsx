@@ -50,6 +50,21 @@ function loadSession(): Session | null {
   }
 }
 
+// This browser's coupon not yet sent, for one game and round (2026-11-29). Cleared when it is sent;
+// a draft for another game or round is ignored and overwritten.
+const DRAFT_KEY = 'mdparty_draft';
+type Draft = { code: string; round: number; coupon: Record<number, number>; banker: number | null };
+
+function loadDraft(code: string | undefined, round: number): Draft | null {
+  if (!code) return null;
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null') as Draft | null;
+    return d && d.code === code && d.round === round ? d : null;
+  } catch {
+    return null;
+  }
+}
+
 /*
   A party fixture as a card in the shared strip (components/coupon/CardStrip.tsx, the same cards as
   Matchday). Team ids are the keys. `chosen` comes from this phone's coupon while the round is open,
@@ -132,7 +147,9 @@ export default function PartyPage() {
   // on the start screen rather than resuming. A game of theirs still in play is offered as a Resume
   // link, not entered - one game at a time, and creating a new one ends it (create-mdparty-room).
   const [startingNew, setStartingNew] = useState(false);
-  const [resumable, setResumable] = useState<Session | null>(null);
+  // `session` is null when the game was found by the host's account, not this browser (2026-11-29):
+  // resuming it then asks for a new seat key (resume-mdparty-game).
+  const [resumable, setResumable] = useState<{ code: string; round: number; of: number; session: Session | null } | null>(null);
   // Said on the start screen after the host ended a game, so ending is seen to have worked.
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -154,15 +171,30 @@ export default function PartyPage() {
     const saved = loadSession();
     if (params.get('new') !== null) {
       setStartingNew(true);
-      if (!saved) return;
+      // Starting a new game ends the host's other one (create-mdparty-room), so a game in play is
+      // always said here first - found by account when this browser does not hold it (2026-11-29).
+      const byAccount = () => {
+        if (!localStorage.getItem('jwt_token')) return;
+        partyApi.mine()
+          .then((res) => {
+            const g = res.data.return_code === 'SUCCESS' ? res.data.game : null;
+            if (g) setResumable({ code: g.code, round: g.current_round, of: g.rounds_total, session: null });
+          })
+          .catch(() => {});
+      };
+      if (!saved) { byAccount(); return; }
       // Only a game still in play is worth resuming.
       partyApi.state(saved.code, saved.player_token)
         .then((res) => {
-          const live = res.data.return_code === 'SUCCESS' && res.data.room && res.data.room.state !== 'finished';
-          if (live) setResumable(saved);
-          else localStorage.removeItem(SESSION_KEY);
+          const r = res.data.return_code === 'SUCCESS' ? res.data.room : null;
+          if (r && r.state !== 'finished' && res.data.me) {
+            setResumable({ code: r.code, round: r.current_round, of: r.rounds_total, session: saved });
+            return;
+          }
+          localStorage.removeItem(SESSION_KEY);
+          byAccount();
         })
-        .catch(() => {});
+        .catch(byAccount);
       return;
     }
     // A link to a different game (a new QR scanned) wins over the one this phone remembers.
@@ -239,17 +271,28 @@ export default function PartyPage() {
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
   };
 
-  // A fresh coupon for each round, seeded from anything already sent.
+  // A fresh coupon for each round, seeded from this browser's unsent taps for this round if it has
+  // any, else from anything already sent.
   useEffect(() => {
     const round = state?.round;
     if (!round || round.number === couponRound) return;
+    const draft = loadDraft(state?.room?.code, round.number);
     const seeded: Record<number, number> = {};
-    for (const [fixtureId, teamId] of Object.entries(round.my_predictions)) seeded[Number(fixtureId)] = teamId;
+    for (const [fixtureId, teamId] of Object.entries(draft?.coupon ?? round.my_predictions)) seeded[Number(fixtureId)] = Number(teamId);
     setCoupon(seeded);
-    setBanker(round.my_banker ?? null);
+    setBanker(draft ? draft.banker : round.my_banker ?? null);
     setStep('cards');
     setCouponRound(round.number);
-  }, [state?.round, couponRound]);
+  }, [state?.round, state?.room?.code, couponRound]);
+
+  // Taps are kept in the browser as they are made (2026-11-29): the server only has the coupon once
+  // the banker sends it, so a refresh or a trip to the dashboard mid-coupon used to lose them.
+  useEffect(() => {
+    const code = state?.room?.code;
+    if (!code || !couponRound || state?.round?.number !== couponRound || state?.room?.state !== 'open') return;
+    if (Object.keys(coupon).length === 0) { localStorage.removeItem(DRAFT_KEY); return; }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ code, round: couponRound, coupon, banker } satisfies Draft));
+  }, [coupon, banker, couponRound, state?.room?.code, state?.room?.state, state?.round?.number]);
 
   const act = async (fn: () => Promise<{ data: { return_code: string; message?: string } }>) => {
     if (!session) return;
@@ -276,6 +319,27 @@ export default function PartyPage() {
     // Drop ?new=1 (and ?code=) once in a game, so a refresh resumes it rather than reopening the
     // start screen with a Resume link (2026-11-27).
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+  };
+
+  // Back into the game in progress: this browser's own seat key, or a new one for the host's seat
+  // when the game was found by account (signing out any other browser holding it).
+  const resumeGame = async () => {
+    if (!resumable) return;
+    if (resumable.session) { startSession(resumable.session); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await partyApi.resume(resumable.code);
+      if (res.data.return_code === 'SUCCESS' && res.data.code && res.data.player_token) {
+        startSession({ code: res.data.code, player_token: res.data.player_token });
+      } else {
+        setResumable(null);
+        setError(res.data.message || res.data.return_code);
+      }
+    } catch {
+      setError('Could not get back into the game. Try again.');
+    }
+    setBusy(false);
   };
 
   // Ending is final: the game is forgotten on this device and the host is back at the start.
@@ -400,9 +464,14 @@ export default function PartyPage() {
   const sendCoupon = async (bankerId: number) => {
     if (!room || !round || !session) return;
     setBanker(bankerId);
-    await act(() => partyApi.setPredictions(room.code, session.player_token, round.number,
-      Object.entries(coupon).map(([fixture_id, team_id]) => ({ fixture_id: Number(fixture_id), team_id })),
-      bankerId));
+    await act(async () => {
+      const res = await partyApi.setPredictions(room.code, session.player_token, round.number,
+        Object.entries(coupon).map(([fixture_id, team_id]) => ({ fixture_id: Number(fixture_id), team_id })),
+        bankerId);
+      // Sent, so the server holds it now; a draft kept would only shadow it.
+      if (res.data.return_code === 'SUCCESS') localStorage.removeItem(DRAFT_KEY);
+      return res;
+    });
     setStep('cards');
   };
 
@@ -433,10 +502,11 @@ export default function PartyPage() {
         {!session && resumable && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-ink/30 bg-stock-lit px-4 py-3">
             <p className="text-[16px]">
-              You have a game in progress (<span className="font-data">{resumable.code}</span>). Starting a new one ends it.
+              You have game <span className="font-data">{resumable.code}</span> in progress
+              {resumable.round > 0 && <> (round {resumable.round} of {resumable.of})</>}. Starting a new one ends it.
             </p>
-            <button type="button" onClick={() => startSession(resumable)} className={`${LABEL} text-ink underline decoration-dotted underline-offset-4 hover:text-overprint`}>
-              Resume it &rarr;
+            <button type="button" onClick={resumeGame} disabled={busy} className={`${LABEL} text-ink underline decoration-dotted underline-offset-4 hover:text-overprint disabled:opacity-50`}>
+              Back to the game &rarr;
             </button>
           </div>
         )}
@@ -801,7 +871,8 @@ export default function PartyPage() {
                             >
                               <span className="font-display text-xl uppercase">{team.name}</span>
                               <span className={`text-[13px] ${chosen ? 'text-stock-lit' : 'text-ink-fade'}`}>
-                                {chosen ? '★ ×2' : `v ${other.name}`}
+                                {/* Home or away said outright (2026-11-29): a banker is weighed on it. */}
+                                {chosen ? '★ ×2 · ' : ''}{team.id === f.home.id ? `home v ${other.name}` : `away at ${other.name}`}
                               </span>
                             </button>
                           </li>
