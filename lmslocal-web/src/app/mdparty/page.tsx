@@ -599,8 +599,9 @@ export default function PartyPage() {
         )}
 
         {/* ------------------------------------------------------------ setup */}
-        {/* Not under a game someone is joining: a player arriving by QR sees that game alone. */}
-        {!session && (startingNew || !lookCode) && (
+        {/* Only for a host who came to start one (Create competition, ?new=1, or after ending a game).
+            A player at the code box saw it too and was sent to sign in (2026-11-29). */}
+        {!session && startingNew && (
           <section className={`${PANEL} p-6 sm:p-8`}>
             <p className={`${EYEBROW} text-overprint`}>Hosting?</p>
             <h2 className={`${HEADING} mt-3 text-4xl`}>Start a Matchday Party</h2>
@@ -703,9 +704,17 @@ export default function PartyPage() {
                       {winners[0].points} points.
                     </p>
                   )}
-                  <button type="button" onClick={newGame} className={`${BTN_PRIMARY} mt-6 px-6 py-3 text-xl`}>
-                    New game
-                  </button>
+                  {/* A player is only ever a player (2026-11-29): New game sent them to sign in to host.
+                      They get the code box instead, for the host's next game. */}
+                  {isHost ? (
+                    <button type="button" onClick={newGame} className={`${BTN_PRIMARY} mt-6 px-6 py-3 text-xl`}>
+                      New game
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => { forgetSession(); setConfirmEnd(false); setStartingNew(false); setLookCode(''); setJoinCode(''); }} className={`${BTN_PRIMARY} mt-6 px-6 py-3 text-xl`}>
+                      Join another game
+                    </button>
+                  )}
                 </section>
               );
             })()}
