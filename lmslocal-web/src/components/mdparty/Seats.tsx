@@ -9,8 +9,8 @@
     joined. A person's seat has their name; an empty seat is a dashed outline; once the game has
     started, a seat nobody took holds a computer player, marked as one. A stamp goes across the
     board when it is full or the game has kicked off, so someone who scans too late sees it at once.
-    On a phone it is one seat per row with a small You/Host chip (2026-11-29): two to a row cut
-    names short on an iPhone.
+    On a phone it is one seat per row and no You/Host chip (2026-11-29): they cut names short on an
+    iPhone. Your seat has the coloured border; the line under the board names the host.
   - SeatStrip: what Start will do, for the host - one mark per seat, a person for each person in,
     a computer for each seat still empty.
   - CpuMark / PlayerName: the computer player's mark, on every screen that names a player
@@ -142,8 +142,8 @@ export function SeatBoard({
                 ) : (
                   <>
                     <span className={`min-w-0 flex-1 truncate font-display ${S.name} uppercase`}>{p.name}</span>
-                    {me && <span className={`${LABEL} ${S.chip} shrink-0 bg-overprint px-1 py-px text-stock-lit`}>You</span>}
-                    {p.is_host && !me && <span className={`${LABEL} ${S.chip} shrink-0 border border-ink-fade px-1 py-px text-ink-fade`}>Host</span>}
+                    {me && tv && <span className={`${LABEL} ${S.chip} shrink-0 bg-overprint px-1 py-px text-stock-lit`}>You</span>}
+                    {p.is_host && !me && tv && <span className={`${LABEL} ${S.chip} shrink-0 border border-ink-fade px-1 py-px text-ink-fade`}>Host</span>}
                     {removable && (
                       <button type="button" onClick={() => setConfirming(p.id)} aria-label={`Remove ${p.name}`} className="-mr-1 shrink-0 px-1.5 text-xl leading-none text-ink-fade hover:text-ink">
                         &times;
