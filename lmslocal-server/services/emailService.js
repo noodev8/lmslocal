@@ -146,6 +146,23 @@ const deliver = async (emailData, options = {}) => {
   Only filled in when the caller has not set its own: the contact form deliberately replies to
   the person who wrote in, not to us.
   */
+  /*
+  No real email with a link to this machine (added 2026-11-29). A send from a local server builds
+  every button from the local .env - PLAYER_FRONTEND_URL=https://localhost:3000 - and the database
+  is production, so real players get the email and a link that only works on the sender's laptop.
+  It happened: a Round Over and game_complete batch went out from the local admin that way.
+
+  Judged on the email itself rather than on one env var, so it catches every base URL a template
+  uses. Test copies still go: they land with whoever is testing, where a localhost link works.
+  Returned in Resend's error shape, so readSendResult and every caller record it as a failed send
+  with this message, the same as a provider rejection.
+  */
+  const LOCAL_LINK = /https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/?#"'\s]|$)/i;
+  if (!testMode && LOCAL_LINK.test(`${emailData.html || ''}\n${emailData.text || ''}`)) {
+    console.error('Refused - email links to localhost; send from production:', { email_type: emailType, competition_id: competitionId });
+    return { error: { message: 'Refused: email contains localhost links - send it from the production admin, not a local server' } };
+  }
+
   const replyTo = process.env.EMAIL_REPLY_TO;
   if (replyTo && !emailData.reply_to) {
     emailData = { ...emailData, reply_to: replyTo };

@@ -300,7 +300,8 @@ router.post('/', verifyAdminToken, async (req, res) => {
     console.error('admin/send-emails error:', { error: error.message, stack: error.stack });
     return res.json({
       return_code: 'SERVER_ERROR',
-      message: 'Send failed. Check the server log.'
+      // The one failure the operator fixes by sending from somewhere else - say so on screen.
+      message: error.code === 'LOCAL_LINKS' ? error.message : 'Send failed. Check the server log.'
     });
   }
 });

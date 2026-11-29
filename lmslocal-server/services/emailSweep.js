@@ -83,6 +83,18 @@ async function sendToAll(entry, candidates, options = {}) {
   const { cap = null, onProgress = null } = options;
 
   /*
+  A live run from a local server is refused before anyone is queued (2026-11-29). Its links would
+  be built from the local .env and point at localhost; deliver() would refuse each email, but only
+  after this loop had written a queue row per person - and those rows stop the same people being
+  offered the email again from production. Refusing here leaves nothing behind.
+  */
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(process.env.PLAYER_FRONTEND_URL || '')) {
+    const error = new Error('Refused: PLAYER_FRONTEND_URL is localhost, so every link would be broken - send live emails from the production admin');
+    error.code = 'LOCAL_LINKS';
+    throw error;
+  }
+
+  /*
   PUSH IS OPT-IN PER CALL, and only the admin route opts in. scripts/email-sweep.js passes nothing,
   so the day a crontab line comes back it sends emails exactly as before and no pushes - when a push
   may land on someone's phone is a decision still to be made (services/emailPush.js).

@@ -14,6 +14,10 @@ reasoning are in the header and `findCandidates` of its service in `lmslocal-ser
 - **Never send outside this pipeline.** No one-off scripts with their own Resend client: they skip
   opt-outs and the unsubscribe footer. A bulk send is a new candidate query + catalog entry, built
   like `services/pickReminder.js`.
+- **Send live from the production admin.** A local server builds links from the local `.env`
+  (`PLAYER_FRONTEND_URL=https://localhost:3000`) and has no Firebase key, so no push goes with
+  the email. A live send from one is refused before anything is queued (`sendToAll`), and
+  `deliver()` refuses any live email containing a localhost link. Test mode from localhost still works.
 
 ## Test mode
 
