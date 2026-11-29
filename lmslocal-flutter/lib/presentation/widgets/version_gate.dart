@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lmslocal_flutter/core/di/injection.dart';
+import 'package:lmslocal_flutter/core/router/pending_destination.dart';
 import 'package:lmslocal_flutter/core/theme/coupon_theme.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -34,8 +35,12 @@ class VersionGate extends StatefulWidget {
 
   /// Check again now - for an entry that is not a launch (an invite link
   /// opening a running app). A check already in flight covers it.
-  static void check(BuildContext context) =>
-      context.findAncestorStateOfType<_VersionGateState>()?._check();
+  ///
+  /// [holdRoute] is where the entry was going. If this build is blocked, it is
+  /// kept on disk through the update so the new build opens it
+  /// (`PendingDestination.holdThroughUpdate`).
+  static void check(BuildContext context, {String? holdRoute}) =>
+      context.findAncestorStateOfType<_VersionGateState>()?._check(holdRoute: holdRoute);
 
   @override
   State<VersionGate> createState() => _VersionGateState();
@@ -43,6 +48,7 @@ class VersionGate extends StatefulWidget {
 
 class _VersionGateState extends State<VersionGate> {
   String? _storeUrl;
+  String? _holdRoute;
   bool _checking = false;
 
   @override
@@ -51,12 +57,25 @@ class _VersionGateState extends State<VersionGate> {
     _check();
   }
 
-  Future<void> _check() async {
+  Future<void> _check({String? holdRoute}) async {
+    // Either order: the route can arrive while the launch check is in flight (a
+    // cold start from a link) or after this build is already blocked.
+    if (holdRoute != null) {
+      _holdRoute = holdRoute;
+      if (_storeUrl != null) {
+        PendingDestination.holdThroughUpdate(holdRoute);
+        setState(() {});
+      }
+    }
     if (_checking || _storeUrl != null) return;
     _checking = true;
     try {
       final result = await Injection.getVersionRemoteDataSource().checkAppVersion();
-      if (result != null && mounted) setState(() => _storeUrl = result.storeUrl);
+      if (result != null && mounted) {
+        final held = _holdRoute;
+        if (held != null) PendingDestination.holdThroughUpdate(held);
+        setState(() => _storeUrl = result.storeUrl);
+      }
     } finally {
       _checking = false;
     }
@@ -66,14 +85,15 @@ class _VersionGateState extends State<VersionGate> {
   Widget build(BuildContext context) {
     final storeUrl = _storeUrl;
     if (storeUrl == null) return widget.child;
-    return _UpdateRequiredScreen(storeUrl: storeUrl);
+    return _UpdateRequiredScreen(storeUrl: storeUrl, inviteHeld: _holdRoute != null);
   }
 }
 
 class _UpdateRequiredScreen extends StatelessWidget {
-  const _UpdateRequiredScreen({required this.storeUrl});
+  const _UpdateRequiredScreen({required this.storeUrl, required this.inviteHeld});
 
   final String storeUrl;
+  final bool inviteHeld;
 
   Future<void> _openStore() async {
     final uri = Uri.parse(storeUrl);
@@ -101,10 +121,16 @@ class _UpdateRequiredScreen extends StatelessWidget {
                 const SizedBox(height: 32),
                 Text('UPDATE REQUIRED', style: CouponTheme.heading(32)),
                 const SizedBox(height: 12),
-                const Text(
-                  'This version of LMS Local is out of date and can no longer be '
-                  'used. Install the latest version to carry on - then tap your '
-                  'link again, or open the app.',
+                // The fallback still names the link: if the held invite is ever
+                // lost, tapping it again is what works.
+                Text(
+                  inviteHeld
+                      ? 'This version of LMS Local is out of date and can no longer be '
+                          'used. Install the latest version, then open the app - your '
+                          'invite will be waiting. If it is not, tap your link again.'
+                      : 'This version of LMS Local is out of date and can no longer be '
+                          'used. Install the latest version to carry on - then tap your '
+                          'link again, or open the app.',
                   style: CouponTheme.bodyText,
                 ),
                 const SizedBox(height: 32),

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:lmslocal_flutter/core/config/app_config.dart';
 import 'package:lmslocal_flutter/core/config/env_dev.dart';
@@ -63,6 +64,9 @@ void main() async {
     final route = routeForNotification(initialMessage);
     if (route != null) PendingDestination.remember(route);
   }
+
+  // An invite that met the forced update on the old build - see PendingDestination.
+  await PendingDestination.restoreAfterUpdate(await SharedPreferences.getInstance());
 
   runApp(const LmsLocalApp());
 }

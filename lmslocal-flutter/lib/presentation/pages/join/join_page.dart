@@ -65,7 +65,9 @@ class _JoinPageState extends State<JoinPage> {
     // An invite link is an entry like a launch, and may have resumed a running
     // app without one. Joining is where an old build meets a game it cannot
     // show, so a retired build is stopped here rather than at a refusal.
-    VersionGate.check(context);
+    // The route is held through the update if this build is blocked, so the new build
+    // opens the invite instead of a dashboard without it (PendingDestination).
+    VersionGate.check(context, holdRoute: '/join/$_code');
     // A deep link can build this screen before AuthCheckRequested has settled, so the
     // decision is driven off whichever auth state lands first: this read, or the listener.
     WidgetsBinding.instance.addPostFrameCallback((_) {
