@@ -128,6 +128,9 @@ export default function PartyPage() {
   // button on each card went by too fast - the cards move on after a tap - and choosing a banker
   // means comparing the predictions, which one card at a time cannot show.
   const [step, setStep] = useState<'cards' | 'banker'>('cards');
+  // The pause between the last tap and the banker screen: the Next button is not shown in it, or it
+  // flashes up and is gone (2026-11-29).
+  const [advancing, setAdvancing] = useState(false);
   const [couponRound, setCouponRound] = useState(0);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [joinCode, setJoinCode] = useState('');
@@ -829,12 +832,13 @@ export default function PartyPage() {
                     const wasComplete = round.fixtures.every((f) => coupon[f.id] !== undefined);
                     const nowComplete = !takingBack && round.fixtures.every((f) => f.id === fixtureId || coupon[f.id] !== undefined);
                     if (nowComplete && !wasComplete) {
-                      setTimeout(() => { setStep('banker'); window.scrollTo({ top: 0 }); }, 450);
+                      setAdvancing(true);
+                      setTimeout(() => { setAdvancing(false); setStep('banker'); window.scrollTo({ top: 0 }); }, 450);
                     }
                     return takingBack ? 'cleared' : 'chosen';
                   }}
                   requireAll
-                  done={{
+                  done={advancing ? undefined : {
                     // Every match is picked (§2), then the banker.
                     label: 'Next: your banker',
                     busy,
@@ -855,7 +859,6 @@ export default function PartyPage() {
                     <ul className="mt-4 space-y-2" role="radiogroup" aria-label="Your banker">
                       {round.fixtures.filter((f) => coupon[f.id] !== undefined).map((f) => {
                         const team = coupon[f.id] === f.home.id ? f.home : f.away;
-                        const other = team.id === f.home.id ? f.away : f.home;
                         const chosen = banker === f.id;
                         return (
                           <li key={f.id}>
@@ -865,15 +868,21 @@ export default function PartyPage() {
                               aria-checked={chosen}
                               disabled={busy}
                               onClick={() => sendCoupon(f.id)}
-                              className={`flex w-full items-center justify-between gap-3 border px-4 py-2.5 text-left transition-colors ${
+                              className={`flex w-full items-center gap-2 border px-3 py-2.5 transition-colors ${
                                 chosen ? 'border-overprint bg-overprint text-stock-lit' : 'border-ink/25 bg-stock-lit hover:border-ink'
                               }`}
                             >
-                              <span className="font-display text-xl uppercase">{team.name}</span>
-                              <span className={`text-[13px] ${chosen ? 'text-stock-lit' : 'text-ink-fade'}`}>
-                                {/* Home or away said outright (2026-11-29): a banker is weighed on it. */}
-                                {chosen ? '★ ×2 · ' : ''}{team.id === f.home.id ? `home v ${other.name}` : `away at ${other.name}`}
-                              </span>
+                              {/* The fixture as it is played, home first, the predicted team solid and the
+                                  other faded (2026-11-29): home and away seen, not read. */}
+                              {[f.home, f.away].map((t, i) => (
+                                <span key={t.id} className={`flex min-w-0 flex-1 items-center gap-2 ${i === 0 ? 'justify-end' : ''}`}>
+                                  {i === 1 && <span className={`shrink-0 text-[13px] ${chosen ? 'text-stock-lit/70' : 'text-ink-fade'}`}>v</span>}
+                                  <span className={`truncate font-display text-xl uppercase ${
+                                    t.id === team.id ? '' : chosen ? 'text-stock-lit/45' : 'text-ink/30'
+                                  } ${i === 0 ? 'text-right' : ''}`}>{t.name}</span>
+                                </span>
+                              ))}
+                              <span className={`w-9 shrink-0 text-right text-[13px] ${chosen ? '' : 'text-transparent'}`} aria-hidden={!chosen}>&#9733;&times;2</span>
                             </button>
                           </li>
                         );
