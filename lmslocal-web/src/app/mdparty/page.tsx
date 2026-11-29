@@ -493,11 +493,8 @@ export default function PartyPage() {
               const stamp: SeatStamp = lr.state === 'finished' ? 'finished' : lr.state !== 'lobby' ? 'started' : lp.length >= n ? 'full' : null;
               return (
                 <>
-                  <div className="mt-5">
-                    <SeatBoard players={lp} seats={n} stamp={stamp} nextIsYou />
-                  </div>
                   {stamp === null ? (
-                    <form onSubmit={(e) => { e.preventDefault(); if (joinName.trim()) joinGame(); }} className="mt-7">
+                    <form onSubmit={(e) => { e.preventDefault(); if (joinName.trim()) joinGame(); }} className="mt-5">
                       <label htmlFor="mdparty-name" className={`${LABEL} text-ink-fade`}>Your name</label>
                       <input
                         id="mdparty-name"
@@ -518,6 +515,10 @@ export default function PartyPage() {
                       {stamp === 'full' ? `All ${n} seats are taken.` : stamp === 'started' ? 'This game has already kicked off.' : 'This game has finished.'}
                     </p>
                   )}
+                  {/* Under the name box (2026-11-29): on a phone the box is what the player came to fill in. */}
+                  <div className={stamp === null ? 'mt-8' : 'mt-5'}>
+                    <SeatBoard players={lp} seats={n} stamp={stamp} nextIsYou />
+                  </div>
                 </>
               );
             })()}

@@ -9,6 +9,8 @@
     joined. A person's seat has their name; an empty seat is a dashed outline; once the game has
     started, a seat nobody took holds a computer player, marked as one. A stamp goes across the
     board when it is full or the game has kicked off, so someone who scans too late sees it at once.
+    On a phone it is one seat per row with a small You/Host chip (2026-11-29): two to a row cut
+    names short on an iPhone.
   - SeatStrip: what Start will do, for the host - one mark per seat, a person for each person in,
     a computer for each seat still empty.
   - CpuMark / PlayerName: the computer player's mark, on every screen that names a player
@@ -84,7 +86,7 @@ export function SeatBoard({
   const tv = size === 'tv';
   const S = tv
     ? { grid: 'grid-cols-3 gap-[1.2vw]', tile: 'h-[13vh] px-[1.4vw] gap-[1vw]', num: 'text-[clamp(1rem,1.5vw,1.5rem)]', name: 'text-[clamp(1.6rem,3.2vw,3.2rem)]', mark: 'h-[6vh] w-[6vh]', chip: 'text-[clamp(0.8rem,1.1vw,1.1rem)]', stamp: 'text-[clamp(3rem,7vw,7rem)] border-[6px] px-[2vw]' }
-    : { grid: 'grid-cols-2 gap-2', tile: 'h-16 px-3 gap-2.5', num: 'text-[14px]', name: 'text-2xl', mark: 'h-8 w-8', chip: '', stamp: 'text-5xl border-4 px-4' };
+    : { grid: 'grid-cols-1 gap-1.5', tile: 'h-12 px-3 gap-2.5', num: 'text-[14px]', name: 'text-2xl', mark: 'h-7 w-7', chip: '!text-[10px] !tracking-[0.08em]', stamp: 'text-5xl border-4 px-4' };
 
   const taken = players.length;
   const firstFree = taken;
@@ -140,8 +142,8 @@ export function SeatBoard({
                 ) : (
                   <>
                     <span className={`min-w-0 flex-1 truncate font-display ${S.name} uppercase`}>{p.name}</span>
-                    {me && <span className={`${LABEL} ${S.chip} shrink-0 bg-overprint px-1.5 py-0.5 text-stock-lit`}>You</span>}
-                    {p.is_host && !me && <span className={`${LABEL} ${S.chip} shrink-0 border border-ink-fade px-1.5 py-0.5 text-ink-fade`}>Host</span>}
+                    {me && <span className={`${LABEL} ${S.chip} shrink-0 bg-overprint px-1 py-px text-stock-lit`}>You</span>}
+                    {p.is_host && !me && <span className={`${LABEL} ${S.chip} shrink-0 border border-ink-fade px-1 py-px text-ink-fade`}>Host</span>}
                     {removable && (
                       <button type="button" onClick={() => setConfirming(p.id)} aria-label={`Remove ${p.name}`} className="-mr-1 shrink-0 px-1.5 text-xl leading-none text-ink-fade hover:text-ink">
                         &times;
