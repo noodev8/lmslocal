@@ -38,8 +38,8 @@ Return Codes:
 Business Logic:
 - The host cannot remove themselves; ending the game is end-mdparty-game (§10: the host leaving ends it).
 - The row is kept with removed_at set; their token stops working and they drop out of every table.
-- The round is never locked here: kicking off is the host's (lock-mdparty-round). If everyone left
-  has sent a coupon, the host's screen now offers Kick off.
+- No match is kicked off here. If everyone left has predicted the match on screen, the host's
+  screen offers Kick off (kick-off-mdparty-match); a match kicks itself off only on a prediction.
 =======================================================================================================================================
 */
 

@@ -70,12 +70,14 @@ Defined as Tailwind theme extensions in `lmslocal-web/tailwind.config.js`.
 | `moss` | `#2F4B32` | Third ink, game screens only (§8). "Still in", won. Marks and small fills |
 | `moss-wash` | `#CFE4C4` | The same green as a **ground**. Winner cards and panels. Never text or rules |
 | `buff` | `#F1E4C2` | **Matchday's stock.** The ground of a Matchday competition's card, in place of `stock-lit`. Never text, rules or decoration (§8) |
+| Shirt colours | per team | **Matchday Party's made-up teams only** (2026-11-30): two colours on each team's drawn shirt (`components/mdparty/Shirt.tsx`, `mdparty_team`). Muted, print-like inks so they read as printed on the coupon. On the shirt drawing and nowhere else: never text, buttons, rules or grounds |
 
 ### Rules
 
 - **Two inks means two.** Do not introduce a third accent colour. If something needs to stand
   apart, use weight, size, or a rule — not a new hue. Semantic state colours on the game screens
-  are the one sanctioned exception (see [§8](#8-extending-to-the-game-screens)).
+  are the one sanctioned exception (see [§8](#8-extending-to-the-game-screens)), with Matchday Party's
+  shirt colours, which are drawings of the teams rather than interface colour.
 - **`overprint` is a scarce resource.** On the landing page it appears on eliminations, the
   primary button, section eyebrows and the big tally numbers — and nowhere else. If a screen has
   more than a handful of red elements, something is wrong.

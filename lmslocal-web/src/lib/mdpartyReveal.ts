@@ -21,54 +21,90 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PartyFixture } from '@/lib/api';
 
-export const PREROLL_MS = 4000;   // the kick-off countdown, once per round
+/*
+  ONE MATCH AT A TIME, PREDICTED AS WELL AS PLAYED (2026-11-30). Each match is predicted on its own and
+  kicks off on its own (fixture.locked_at); on screen it runs countdown, intro, two halves with a pause,
+  full time. When it has run, the next match takes predictions. The server mirrors REVEAL_MS
+  (services/mdParty.js) to know when the next match opens, so the two must agree.
+*/
+export const PREROLL_MS = 3000;   // "Kick-off in 3", every match (4 s once a round until 2026-11-30)
 // Slowed by about a third on 2026-11-25 (15 s a match to 19.5 s): at the old pace it felt frantic,
-// goals landing on top of each other. A round of ten is now about 3 minutes 15.
-export const INTRO_MS = 4500;     // the fixture, who predicted each side, and what each stands to get (3 s until 2026-11-25)
+// goals landing on top of each other.
+export const INTRO_MS = 4500;     // the fixture and who predicted each side (3 s until 2026-11-25)
 export const HALF_MS = 5500;      // each half of forty-five minutes
 export const HALFTIME_MS = 2000;  // the pause at half time
 export const RESULT_MS = 5500;    // full time and the league moving; lengthened from 3.5 s (2026-11-25)
 export const MATCH_MS = INTRO_MS + HALF_MS + HALFTIME_MS + HALF_MS + RESULT_MS;
+/** One match on screen, from its kick-off to the end of its full time. */
+export const REVEAL_MS = PREROLL_MS + MATCH_MS;
 
-export function revealLength(matches: number): number {
-  return PREROLL_MS + matches * MATCH_MS;
-}
-
-export type RevealPhase = 'countdown' | 'intro' | 'play' | 'halftime' | 'result' | 'done';
+/** 'choosing': the match is taking predictions. 'done': the round's last match has finished. */
+export type RevealPhase = 'choosing' | 'countdown' | 'intro' | 'play' | 'halftime' | 'result' | 'done';
 
 export type RevealPosition = {
   phase: RevealPhase;
-  /** The match being revealed, 0-based. matches - 1 once done. */
+  /** The match on screen, 0-based. The last match once done. */
   index: number;
-  /** 0 to 90 within the current match; 90 from its result onwards. */
+  /** 0 to 90 within the match; 90 from its result onwards. */
   minute: number;
   /** Seconds to kick-off, during the countdown. */
   countdown: number;
-  /** Milliseconds since the reveal began, for anything timed off the clock. */
+  /** Milliseconds since this match kicked off, for anything timed off the clock. */
   elapsed: number;
+  /** How many of the round's matches have reached full time. */
+  revealed: number;
 };
 
-export function positionAt(elapsed: number, matches: number): RevealPosition {
-  if (elapsed < PREROLL_MS) {
-    return { phase: 'countdown', index: 0, minute: 0, countdown: Math.ceil((PREROLL_MS - elapsed) / 1000), elapsed };
-  }
-  const into = elapsed - PREROLL_MS;
-  const index = Math.floor(into / MATCH_MS);
-  if (index >= matches) return { phase: 'done', index: matches - 1, minute: 90, countdown: 0, elapsed };
-  let t = into - index * MATCH_MS;
-  if (t < INTRO_MS) return { phase: 'intro', index, minute: 0, countdown: 0, elapsed };
+/** Where one match is, `elapsed` ms after it kicked off. */
+function matchPhase(elapsed: number): Pick<RevealPosition, 'phase' | 'minute' | 'countdown'> {
+  if (elapsed < PREROLL_MS) return { phase: 'countdown', minute: 0, countdown: Math.ceil((PREROLL_MS - elapsed) / 1000) };
+  let t = elapsed - PREROLL_MS;
+  if (t < INTRO_MS) return { phase: 'intro', minute: 0, countdown: 0 };
   t -= INTRO_MS;
-  if (t < HALF_MS) return { phase: 'play', index, minute: Math.min(45, Math.floor((t / HALF_MS) * 45) + 1), countdown: 0, elapsed };
+  if (t < HALF_MS) return { phase: 'play', minute: Math.min(45, Math.floor((t / HALF_MS) * 45) + 1), countdown: 0 };
   t -= HALF_MS;
-  if (t < HALFTIME_MS) return { phase: 'halftime', index, minute: 45, countdown: 0, elapsed };
+  if (t < HALFTIME_MS) return { phase: 'halftime', minute: 45, countdown: 0 };
   t -= HALFTIME_MS;
-  if (t < HALF_MS) return { phase: 'play', index, minute: Math.min(90, 46 + Math.floor((t / HALF_MS) * 45)), countdown: 0, elapsed };
-  return { phase: 'result', index, minute: 90, countdown: 0, elapsed };
+  if (t < HALF_MS) return { phase: 'play', minute: Math.min(90, 46 + Math.floor((t / HALF_MS) * 45)), countdown: 0 };
+  return { phase: 'result', minute: 90, countdown: 0 };
 }
 
-/** The moment (ms into the reveal) a goal in match `index` at `minute` goes in. */
-export function goalMoment(index: number, minute: number): number {
-  const kickOff = PREROLL_MS + index * MATCH_MS + INTRO_MS;
+/**
+ * Where the round is at `now` (ms, on the server's clock): the first match still on screen - taking
+ * predictions, or playing - or 'done' once the last has run.
+ */
+export function roundPositionAt(fixtures: { locked_at: string | null }[], now: number): RevealPosition {
+  for (let index = 0; index < fixtures.length; index++) {
+    const lockedAt = fixtures[index].locked_at;
+    if (!lockedAt) return { phase: 'choosing', index, minute: 0, countdown: 0, elapsed: 0, revealed: index };
+    const elapsed = now - Date.parse(lockedAt);
+    if (elapsed < REVEAL_MS) {
+      const p = matchPhase(elapsed);
+      return { ...p, index, elapsed, revealed: index + (p.phase === 'result' ? 1 : 0) };
+    }
+  }
+  return { phase: 'done', index: Math.max(0, fixtures.length - 1), minute: 90, countdown: 0, elapsed: REVEAL_MS, revealed: fixtures.length };
+}
+
+/** Where the round is, ticking. `offsetMs` is clockOffset(server_now). */
+export function useRoundPosition(fixtures: { locked_at: string | null }[], offsetMs: number, tickMs = 100): RevealPosition {
+  const key = fixtures.map((f) => f.locked_at ?? '-').join('|');
+  const compute = useCallback(() => roundPositionAt(fixtures, Date.now() + offsetMs),
+    // `key` stands for the fixtures' kick-off times, which is all the position depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, offsetMs]);
+  const [position, setPosition] = useState<RevealPosition>(compute);
+  useEffect(() => {
+    setPosition(compute());
+    const id = setInterval(() => setPosition(compute()), tickMs);
+    return () => clearInterval(id);
+  }, [compute, tickMs]);
+  return position;
+}
+
+/** The moment (ms after its match kicked off) a goal at `minute` goes in. */
+export function goalMoment(minute: number): number {
+  const kickOff = PREROLL_MS + INTRO_MS;
   if (minute <= 45) return kickOff + ((minute - 1) / 45) * HALF_MS;
   return kickOff + HALF_MS + HALFTIME_MS + ((minute - 46) / 45) * HALF_MS;
 }
@@ -78,32 +114,6 @@ export function clockOffset(serverNow: string | undefined): number | null {
   if (!serverNow) return null;
   const t = Date.parse(serverNow);
   return Number.isNaN(t) ? null : t - Date.now();
-}
-
-/**
- * Where the reveal is, ticking. `lockedAt` is round.locked_at; `offsetMs` is clockOffset(server_now).
- * `final` skips straight to the end (the room has moved on from the reveal).
- */
-export function useRevealPosition(
-  lockedAt: string | null | undefined,
-  offsetMs: number,
-  matches: number,
-  final = false,
-  tickMs = 100
-): RevealPosition {
-  const compute = useCallback((): RevealPosition => {
-    if (final || !lockedAt) return positionAt(revealLength(matches), matches);
-    return positionAt(Date.now() + offsetMs - Date.parse(lockedAt), matches);
-  }, [lockedAt, offsetMs, matches, final]);
-
-  const [position, setPosition] = useState<RevealPosition>(compute);
-  useEffect(() => {
-    setPosition(compute());
-    if (final) return;
-    const id = setInterval(() => setPosition(compute()), tickMs);
-    return () => clearInterval(id);
-  }, [compute, final, tickMs]);
-  return position;
 }
 
 /** A fixture's score at a minute. */
@@ -142,13 +152,6 @@ export function provisionalPoints(
 }
 
 
-/** How many matches have reached full time on the reveal. */
-export function revealedCount(position: RevealPosition, matches: number): number {
-  if (position.phase === 'done') return matches;
-  if (position.phase === 'countdown') return 0;
-  return position.index + (position.phase === 'result' ? 1 : 0);
-}
-
 /*
   Does the league move on every goal, or only at full time? OFF since 2026-11-25: with the stakes on
   screen everyone already knows what a goal means for them, and the league settling once, at full time,
@@ -166,25 +169,6 @@ export type Crowd = {
 
 
 
-/** One player's points for every match fully revealed so far (results in), for a running total. */
-export function pointsSoFar(
-  fixtures: PartyFixture[],
-  predictions: Record<string, number>,
-  position: RevealPosition,
-  banker: number | null = null,
-  crowd: Crowd[] | null = null
-): number {
-  let total = 0;
-  fixtures.slice(0, revealedCount(position, fixtures.length)).forEach((f) => {
-    const predicted = predictions[String(f.id)];
-    if (predicted === undefined || !f.result) return;
-    const c = crowd?.find((x) => x.fixture_id === f.id);
-    total += provisionalPoints(f, predicted, { home: f.result.home_goals, away: f.result.away_goals }, {
-      banker: banker === f.id, homeCount: c?.home.length ?? 0, awayCount: c?.away.length ?? 0,
-    });
-  });
-  return total;
-}
 export type StandingRow = {
   player_id: number; name: string;
   /** Banked: earlier rounds plus the matches of this round that have reached full time. */

@@ -800,12 +800,16 @@ export const matchdayApi = {
 // Round API calls
 // Matchday Party (docs/matchday-party.md). Not a competition: a room for one evening. The host's
 // controls use the normal sign-in; playing uses a token for that room alone, kept in localStorage.
-export interface PartyTeamView { id: number; name: string; short_name: string; form: ('W' | 'D' | 'L')[] }
+/** A made-up team (2026-11-30): attack and defence out of five, its last five, and its shirt. */
+export interface PartyShirt { primary: string; secondary: string; pattern: 'plain' | 'stripes' | 'hoops' | 'halves' | 'sash' }
+export interface PartyTeamView { id: number; name: string; short_name: string; form: ('W' | 'D' | 'L')[]; attack: number; defence: number; shirt: PartyShirt }
 export interface PartyGoal { side: 'home' | 'away'; minute: number }
 export interface PartyFixture {
   id: number;
   home: PartyTeamView;
   away: PartyTeamView;
+  /** When this match kicked off: every screen plays it from this moment. Null while it takes predictions. */
+  locked_at: string | null;
   result: { home_goals: number; away_goals: number; goals: PartyGoal[] } | null;
 }
 export interface PartyPlayersRow { player_id: number; name: string; points: number; wins: number; predictions_made: number; round_points: number; position: number }
@@ -827,10 +831,12 @@ export interface PartyState {
   server_now?: string;
   round?: {
     number: number; locked: boolean; locked_at: string | null; fixtures: PartyFixture[]; my_predictions: Record<string, number>;
+    /** The match taking predictions or about to: the first not kicked off (fixtures.length once all have). */
+    current_index: number;
     /** This player's banker this round (a fixture id), or null. */
     my_banker: number | null;
-    /** Who predicted each side, whose banker it is, and the brave side - only once the round has locked. */
-    crowd: { fixture_id: number; home: number[]; away: number[]; bankers: number[]; brave: 'home' | 'away' | null }[] | null;
+    /** Who predicted each side and whose banker it is, for each match that has kicked off. */
+    crowd: { fixture_id: number; home: number[]; away: number[]; bankers: number[] }[] | null;
   } | null;
   players_table?: PartyPlayersRow[];
   teams_table?: PartyTeamsRow[];
@@ -844,10 +850,11 @@ export const partyApi = {
     api.post<{ return_code: string; message?: string; player_token?: string; player_id?: number; name?: string }>('/join-mdparty-room', { code, name }),
   state: (code: string, player_token?: string, known_version?: number) =>
     api.post<PartyState>('/get-mdparty-state', { code, player_token, known_version }),
-  setPredictions: (code: string, player_token: string, round: number, predictions: { fixture_id: number; team_id: number }[], banker_fixture_id: number | null = null) =>
-    api.post<{ return_code: string; message?: string; everyone_sent?: boolean }>('/set-mdparty-predictions', { code, player_token, round, predictions, banker_fixture_id }),
+  // One match at a time (2026-11-30): the match on screen, and whether this round's banker goes on it.
+  setPrediction: (code: string, player_token: string, fixture_id: number, team_id: number, banker: boolean) =>
+    api.post<{ return_code: string; message?: string; kicked_off?: boolean }>('/set-mdparty-prediction', { code, player_token, fixture_id, team_id, banker }),
   start: (code: string) => api.post<PartyResult>('/start-mdparty-game', { code }),
-  lock: (code: string) => api.post<PartyResult>('/lock-mdparty-round', { code }),
+  kickOff: (code: string) => api.post<PartyResult>('/kick-off-mdparty-match', { code }),
   showTable: (code: string) => api.post<PartyResult>('/show-mdparty-table', { code }),
   nextRound: (code: string) => api.post<PartyResult>('/next-mdparty-round', { code }),
   end: (code: string) => api.post<PartyResult>('/end-mdparty-game', { code }),

@@ -1,18 +1,17 @@
 'use client';
 
 /*
-  The reveal on the TV - and, since 2026-11-27, on every phone too, identically (`onPhone` only
-  sizes it down and keeps it silent) - one match at a time, with the players' league moving beside it
-  (docs/matchday-party.md §6).
+  The round on the TV - and on every phone too, identically (`onPhone` only sizes it down and keeps it
+  silent) - one match at a time, with the players' league beside it (docs/matchday-party.md §6).
 
-  SHARED AND NEUTRAL: the screen the whole room watches. Two columns:
-    - THE MATCH. Who predicted each side, then the ninety minutes on a clock with a pause at half
-      time, the score dead centre, turning red for a moment as a goal goes in, then full time and who scored from it.
-    - THE LEAGUE of the players in the room. It moves at every full time: points go on, names slide
-      up or down, and an arrow shows who rose or fell. This is where a player sees how they are doing,
-      all the way through the round, without adding anything up (2026-11-25: following one's own round
-      points was the thing that got lost).
-  The teams' league and the teleprinter lines are not here: they added numbers without adding anything.
+  ONE MATCH AT A TIME, PREDICTED AS WELL AS PLAYED (2026-11-30). For each of the round's six matches:
+    - THE PREVIEW while it takes predictions: both teams' shirts, attack, defence and form, big, so the
+      room studies and argues over the same match, and who is still to predict it.
+    - Once the last prediction is in (or the host kicks off without them): "Kick-off in 3", who
+      predicted each side, the ninety minutes with a pause at half time, full time.
+    - THE LEAGUE of the players in the room moves at every full time: points go on, names slide, and
+      an arrow shows who rose or fell.
+  When the round's last match has finished, the league takes the whole screen.
 
   Everything comes from the room's one clock (lib/mdpartyReveal.ts), so it agrees with every phone.
   Sound plays here and nowhere else: a chime as each goal goes in.
@@ -21,10 +20,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { LABEL } from '@/lib/design';
 import MatchBoard from './MatchBoard';
+import { MatchPreview } from './TeamCard';
 import { PlayerName } from './Seats';
 import type { PartyFixture, PartyPlayersRow } from '@/lib/api';
 import {
-  LEAGUE_MOVES_ON_GOALS, goalMoment, liveStandings, revealedCount, scoreAt, useRevealPosition, useTeleprinterSound, type Crowd,
+  LEAGUE_MOVES_ON_GOALS, goalMoment, liveStandings, scoreAt, useRoundPosition, useTeleprinterSound, type Crowd,
 } from '@/lib/mdpartyReveal';
 
 const SOUND_KEY = 'mdparty_sound';
@@ -36,21 +36,27 @@ export default function TvReveal({
   crowd,
   players,
   table,
-  lockedAt,
   offsetMs,
+  roundNumber,
+  waitingFor,
+  mine = null,
   onPhone = false,
 }: {
   fixtures: PartyFixture[];
   crowd: Crowd[] | null;
   players: { id: number; name: string; is_bot?: boolean }[];
-  /** The players' table from the server, which already counts this round in full. */
+  /** The players' table from the server, which already counts every match that has kicked off. */
   table: PartyPlayersRow[];
-  lockedAt: string | null;
   offsetMs: number;
-  /** The same screen on a phone (2026-11-27): smaller scoreboard, and silent - sound is the TV's. */
+  roundNumber: number;
+  /** Who is still to predict the match taking predictions. */
+  waitingFor: string[];
+  /** This phone's prediction for the match taking predictions, once sent. */
+  mine?: { teamName: string; banker: boolean } | null;
+  /** The same screen on a phone (2026-11-27): smaller, and silent - sound is the TV's. */
   onPhone?: boolean;
 }) {
-  const pos = useRevealPosition(lockedAt, offsetMs, fixtures.length, false, 50);
+  const pos = useRoundPosition(fixtures, offsetMs, 50);
   const [sound, setSound] = useState(true);
   useEffect(() => { setSound(localStorage.getItem(SOUND_KEY) !== 'off'); }, []);
   const { chime } = useTeleprinterSound(sound && !onPhone);
@@ -59,12 +65,11 @@ export default function TvReveal({
   // Computer players are marked wherever a name is (2026-11-29).
   const isBot = (id: number) => players.find((p) => p.id === id)?.is_bot === true;
   const match = fixtures[pos.index];
+  const playing = pos.phase !== 'choosing' && pos.phase !== 'done';
 
-
-
-  const score = match ? scoreAt(match, pos.minute) : { home: 0, away: 0 };
-  const goalsSoFar = (match?.result?.goals ?? []).filter((g) => g.minute <= pos.minute);
-  const lastGoalAt = goalsSoFar.length ? goalMoment(pos.index, goalsSoFar[goalsSoFar.length - 1].minute) : -Infinity;
+  const score = match && playing ? scoreAt(match, pos.minute) : { home: 0, away: 0 };
+  const goalsSoFar = playing ? (match?.result?.goals ?? []).filter((g) => g.minute <= pos.minute) : [];
+  const lastGoalAt = goalsSoFar.length ? goalMoment(goalsSoFar[goalsSoFar.length - 1].minute) : -Infinity;
   const lit = pos.phase === 'play' && pos.elapsed - lastGoalAt < GOAL_LIT_MS;
   // Which team's number lights up: the side that just scored.
   const litSide = lit ? goalsSoFar[goalsSoFar.length - 1].side : null;
@@ -77,12 +82,11 @@ export default function TvReveal({
     heard.current.goals = goalsSoFar.length;
   });
 
-  const revealed = revealedCount(pos, fixtures.length);
-  // During a match the league moves on every goal; at full time it settles (lib/mdpartyReveal.ts).
+  // During a match the league could move on every goal; it settles at full time (lib/mdpartyReveal.ts).
   const inPlay = LEAGUE_MOVES_ON_GOALS && (pos.phase === 'play' || pos.phase === 'halftime');
-  const standings = liveStandings(table, fixtures, crowd, revealed, inPlay && match ? { index: pos.index, score } : null);
+  const standings = liveStandings(table, fixtures, crowd, pos.revealed, inPlay && match ? { index: pos.index, score } : null);
   // Arrows show for the match just finished, until the next one kicks off.
-  const showMoves = pos.phase === 'result' || pos.phase === 'intro' || pos.phase === 'done';
+  const showMoves = ['result', 'choosing', 'countdown', 'intro', 'done'].includes(pos.phase);
 
   const toggleSound = () => {
     setSound((on) => {
@@ -91,46 +95,43 @@ export default function TvReveal({
     });
   };
 
-
   // WHERE IT IS SEEN (2026-11-27). The TV page fills a screen, so its type is sized to the window
-  // (vw). The phone page is a narrow column wherever it is opened - a phone, or the host's laptop -
-  // so on it everything is a fixed size and stacked: the match, then the league. Sizing the phone
-  // page by the window gave a laptop the TV's two columns in a column too narrow for them, and the
-  // league's names shrank to a letter.
+  // (vw). The phone page is a narrow column wherever it is opened, so on it everything is a fixed size
+  // and stacked: the match, then the league.
   const S = onPhone
     ? { grid: 'grid gap-6', two: '', countdown: 'mt-10 text-5xl', allIn: 'text-4xl', pos: 'text-[15px]', name: 'text-2xl', small: 'text-[15px]', big: 'text-2xl', rowRem: 2.75 }
     : { grid: 'grid gap-[3vw] pt-[2vh]', two: 'lg:grid-cols-[1.4fr_1fr]', countdown: 'mt-[12vh] text-[clamp(3.5rem,9vw,8rem)]', allIn: 'text-[clamp(2.5rem,5vw,4.5rem)]', pos: 'text-[clamp(1rem,1.6vw,1.5rem)]', name: 'text-[clamp(1.4rem,2.4vw,2.3rem)]', small: 'text-[clamp(0.9rem,1.4vw,1.3rem)]', big: 'text-[clamp(1.4rem,2.4vw,2.3rem)]', rowRem: ROW_REM };
 
-  // Once every result is in, the league is all anyone looks at: it takes the whole screen.
+  // Once the round's last match has finished, the league is all anyone looks at.
   const allIn = pos.phase === 'done';
+  const label = `Round ${roundNumber} · Match ${pos.index + 1} of ${fixtures.length}`;
 
   return (
     <div className={`${S.grid} ${allIn ? '' : S.two}`}>
       {/* ---------------------------------------------------------------- the match */}
-      {!allIn && <div>
+      {!allIn && match && <div>
         <div className="flex items-baseline justify-between">
-          <p className={`${LABEL} text-ink-fade`}>
-            {pos.phase === 'countdown'
-              ? `${fixtures.length} matches, one at a time`
-              : pos.phase === 'done' ? 'All the results are in' : `Match ${pos.index + 1} of ${fixtures.length}`}
-          </p>
+          <p className={`${LABEL} text-ink-fade`}>{pos.phase === 'choosing' ? 'Who wins?' : label}</p>
           {!onPhone && <button type="button" onClick={toggleSound} className={`${LABEL} text-ink-fade underline decoration-dotted underline-offset-4 hover:text-ink`}>
             Sound {sound ? 'on' : 'off'}
           </button>}
         </div>
 
+        {pos.phase === 'choosing' && (
+          <div className="mt-4">
+            <MatchPreview home={match.home} away={match.away} size={onPhone ? 'phone' : 'tv'} label={label} waitingFor={waitingFor} mine={mine} />
+          </div>
+        )}
+
         {pos.phase === 'countdown' && (
           <p className={`${S.countdown} text-center font-display uppercase leading-none`}>Kick-off in {pos.countdown}</p>
         )}
 
-        {match && pos.phase !== 'countdown' && pos.phase !== 'done' && (
+        {playing && pos.phase !== 'countdown' && (
           <div className="mt-4">
             <MatchBoard match={match} score={score} pos={pos} crowd={crowd} nameOf={nameOf} isBot={isBot} litSide={litSide} compact={onPhone} />
           </div>
         )}
-
-        {/* No list of finished results: nobody looks back at them; the league is what is watched
-            (2026-11-25). */}
       </div>}
 
       {/* ---------------------------------------------------------------- the league */}
@@ -149,8 +150,6 @@ export default function TvReveal({
               className="absolute inset-x-0 flex items-center gap-4 border-b border-ink/20 transition-[top] duration-700 ease-out"
               style={{ top: `${i * S.rowRem}rem`, height: `${S.rowRem}rem` }}
             >
-              {/* The name has the row: position, then the name with its arrow straight after it, then
-                two narrow number columns. Five fixed columns had left a name "And..." (2026-11-25). */}
               <span className={`w-8 shrink-0 font-data ${S.pos} text-ink-fade`}>{r.position}</span>
               <span className="flex min-w-0 flex-1 items-baseline gap-2">
                 <PlayerName name={r.name} bot={isBot(r.player_id)} className={`truncate font-display ${S.name} uppercase`} />
@@ -160,13 +159,8 @@ export default function TvReveal({
                   </span>
                 )}
               </span>
-              {/* The numbers are the ones the league is ordered by: as it stands, the match being
-                  played included, never "48 +3" above a 50 (2026-11-25). Round first - who is having
-                  the better round is the rivalry in the room - then the total. The live part is not
-                  shown as a number of its own: it was one number too many (2026-11-25). */}
-              {/* The round figure is always the lesser one: smaller, and in the moss green the game uses
-                  for points won, so it reads as "what this round added" and never competes with the
-                  total that decides the league. (A bold, larger total was tried and rejected.) */}
+              {/* The round figure is always the lesser one: smaller, and in moss green, so it never
+                  competes with the total that decides the league (2026-11-25). */}
               <span className={`w-[4.5ch] shrink-0 text-right font-data ${S.small} tabular-nums text-moss`}>
                 {r.round_points + r.live < 0 ? `−${-(r.round_points + r.live)}` : `+${r.round_points + r.live}`}
               </span>

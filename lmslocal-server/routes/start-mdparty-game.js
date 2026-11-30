@@ -59,6 +59,8 @@ router.post('/', verifyToken, async (req, res) => {
       }
       await client.query('UPDATE mdparty_room SET started_at = NOW() WHERE id = $1', [room.id]);
       await party.fillSeatsWithBots(client, room.id);
+      // Five warm-up rounds first, so round 1's cards already show each team's form (§4.3).
+      await party.playWarmupRounds(client, room);
       await party.openRound(client, room, 1);
       return null;
     });

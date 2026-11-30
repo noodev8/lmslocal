@@ -30,17 +30,35 @@ SINCE 2026-11-25, A GAME OF SIX (§2):
     others and City win: 1. Back Hull on your own and Hull win: 5. Bravery pays by itself.
   - A DRAW: 1 point to the side fewer players picked; nothing to the larger side or to an even split.
   - YOUR TEAM LOSES: 0.
-  - THE BANKER, once a round, optional: doubles what its pick scores. No penalty.
+  - THE BANKER, once a round: doubles what its pick scores. No penalty. Since 2026-11-30 it is
+    switched on on the match itself as it is predicted, and goes on the round's last match by itself
+    if it has not been used (mdparty_prediction.is_banker).
 Replaced (same day): the flat 3 / 1 / 0, the brave-few and on-their-own bonuses, the banker's -3.
 
-ROOM STATES (§5): lobby -> open -> revealing -> table -> (open ...) -> finished. Every change bumps
-mdparty_room.version, which is what lets a poll that is already up to date skip building the state.
+ONE MATCH AT A TIME (2026-11-30, §5): a round's six fixtures are drawn when it opens, then shown and
+played one by one. A match takes predictions once the one before it has finished on screen, and
+kicks off by itself when the last person has predicted it (or the host kicks off without them). It
+is played at that moment and never earlier (mdparty_fixture.locked_at, play_seed).
+
+ROOM STATES (§5): lobby -> open (the round's matches being predicted and played) -> revealing (its
+last match has kicked off) -> (open ...) -> finished. 'table' is from an older flow. Every change
+bumps mdparty_room.version, which is what lets a poll that is already up to date skip building the
+state; the reveal itself runs on the clock, so it needs no change to the room.
 =======================================================================================================================================
 */
 
 const crypto = require('crypto');
 const { transaction, query } = require('../database');
-const { pickTeams, drawFixtures, playFixtures, teamTable } = require('./mdPartyEngine');
+const { pickTeams, drawFixtures, playFixture, playWarmup, lastFive, teamTable, ENGINE } = require('./mdPartyEngine');
+
+/*
+How long one match takes on screen, from its kick-off: the countdown and the match itself. Mirrors
+lmslocal-web/src/lib/mdpartyReveal.ts (PREROLL_MS + MATCH_MS), which must agree. The next match takes
+predictions only once this has run, as every screen shows it then; a little early is allowed for
+clocks that disagree.
+*/
+const REVEAL_MS = 3000 + 4500 + 5500 + 2000 + 5500 + 5500;
+const REVEAL_EARLY_MS = 2000;
 
 /*
 IN PREVIEW (2026-11-24): only these users may host. Launching is setting this to null, in a commit of
@@ -127,7 +145,8 @@ async function bumpVersion(db, roomId) {
 
 async function activeTeams(db) {
   const result = await db.query(
-    'SELECT id, name, short_name, rating FROM mdparty_team WHERE is_active ORDER BY id'
+    `SELECT id, name, short_name, attack, defence, shirt_primary, shirt_secondary, shirt_pattern
+     FROM mdparty_team WHERE is_active ORDER BY id`
   );
   return result.rows;
 }
@@ -167,8 +186,9 @@ async function openRound(db, room, roundNumber) {
     params
   )).rows;
 
-  // The bots' coupons go in as the round opens, so the room waits only for its people (§2).
-  await botsPredict(db, room.id, roundId, inserted);
+  // The bots' predictions for all six go in as the round opens, so the room waits only for its
+  // people (§2). Nobody sees them until each match kicks off.
+  await botsPredict(db, room.id, teams, inserted, await resultsSoFar(db, room.id));
 
   await db.query(
     `UPDATE mdparty_room SET state = 'open', current_round = $2, version = version + 1 WHERE id = $1`,
@@ -197,100 +217,156 @@ async function fillSeatsWithBots(db, roomId) {
 }
 
 /**
- * The bots send their coupons as a round opens. Each picks from what a person in the room would see
- * plus a little more: it leans towards the stronger side (the engine's ratings, home advantage
- * included) with enough chance in it that bots disagree with each other and sometimes back an
- * underdog. Most take a banker, on the pick they feel surest of.
+ * The bots predict all six as a round opens (§2). Each reads the card as a person would, in its own
+ * way: it leans towards the side with more dots (attack + defence, home counted as one), and takes
+ * form into account by its own measure - not at all, half, or fully, fixed by its seat - so the crowd
+ * is a mix of "goes by the dots" and "goes by the form" rather than five copies of one view
+ * (2026-11-30: computers that all ignored form were too easy to beat by following it). Enough chance
+ * in it that bots disagree and sometimes go with the underdog. Most bank the match they feel surest
+ * of; the rest leave the banker to fall on the round's last match, as a person's does.
  */
-async function botsPredict(db, roomId, roundId, fixtures) {
+async function botsPredict(db, roomId, teams, fixtures, results) {
   const bots = (await db.query(
-    'SELECT id FROM mdparty_player WHERE room_id = $1 AND is_bot AND removed_at IS NULL',
+    'SELECT id FROM mdparty_player WHERE room_id = $1 AND is_bot AND removed_at IS NULL ORDER BY id',
     [roomId]
   )).rows;
   if (bots.length === 0) return;
-  const ratings = new Map((await activeTeams(db)).map((t) => [t.id, t.rating]));
+  const byId = new Map(teams.map((t) => [t.id, t]));
+  const dots = (id) => byId.get(id).attack + byId.get(id).defence;
+  const form = (id) => { const f = lastFive(results, id); return f.filter((m) => m === 'W').length - f.filter((m) => m === 'L').length; };
+  const params = [];
+  const values = [];
   for (const bot of bots) {
+    const formWeight = [0, 0.5, 1][bot.id % 3];
     const picks = fixtures.map((f) => {
-      const gap = (ratings.get(f.home_team_id) + 10) - ratings.get(f.away_team_id);
-      const homeChance = 1 / (1 + Math.exp(-gap / 30));
+      const gap = dots(f.home_team_id) + 1 - dots(f.away_team_id)
+        + formWeight * 2 * ENGINE.FORM_DOTS * (form(f.home_team_id) - form(f.away_team_id));
+      const homeChance = 1 / (1 + Math.exp(-gap / 3));
       const home = Math.random() < homeChance;
       return { fixture_id: f.id, team_id: home ? f.home_team_id : f.away_team_id, sureness: Math.abs(homeChance - 0.5) };
     });
-    const params = [];
-    const values = picks.map((p) => {
-      params.push(p.fixture_id, bot.id, p.team_id);
-      return `($${params.length - 2}, $${params.length - 1}, $${params.length})`;
-    });
-    await db.query(`INSERT INTO mdparty_prediction (fixture_id, player_id, team_id) VALUES ${values.join(', ')}`, params);
     const surest = [...picks].sort((a, b) => b.sureness - a.sureness)[0];
-    const banker = Math.random() < 0.7 ? surest.fixture_id : null;
-    await db.query(
-      'INSERT INTO mdparty_submission (round_id, player_id, banker_fixture_id) VALUES ($1, $2, $3)',
-      [roundId, bot.id, banker]
-    );
+    const bankerId = Math.random() < 0.7 ? surest.fixture_id : picks[picks.length - 1].fixture_id;
+    for (const p of picks) {
+      params.push(p.fixture_id, bot.id, p.team_id, p.fixture_id === bankerId);
+      values.push(`($${params.length - 3}, $${params.length - 2}, $${params.length - 1}, $${params.length})`);
+    }
   }
+  await db.query(`INSERT INTO mdparty_prediction (fixture_id, player_id, team_id, is_banker) VALUES ${values.join(', ')}`, params);
 }
 
-/** Every played fixture in the room before this round, in the engine's shape. */
+/** Every played fixture in the room so far, warm-up first, in the order played: the form reads it. */
 async function resultsSoFar(db, roomId) {
   const result = await db.query(
     `SELECT f.home_team_id AS home_id, f.away_team_id AS away_id, f.home_goals, f.away_goals
      FROM mdparty_fixture f JOIN mdparty_round r ON r.id = f.round_id
-     WHERE r.room_id = $1 AND f.home_goals IS NOT NULL`,
+     WHERE r.room_id = $1 AND f.home_goals IS NOT NULL
+     ORDER BY r.round_number, f.sort_order`,
     [roomId]
   );
   return result.rows;
 }
 
 /**
- * Lock the current round and play it (§4.5, second step), then move the room to 'revealing'.
- * The caller holds the room row FOR UPDATE and has checked it is 'open', so this runs once.
+ * The warm-up (§4.3): five rounds played among the game's teams when it starts, stored as rounds -4
+ * to 0 with no predictions, so every team has a last five on the first card. Nobody watches them.
  */
-async function lockAndPlayRound(db, room) {
-  const round = (await db.query(
-    'SELECT id FROM mdparty_round WHERE room_id = $1 AND round_number = $2',
-    [room.id, room.current_round]
-  )).rows[0];
-
+async function playWarmupRounds(db, room) {
   const teams = await gameTeams(db, room);
-  const fixtures = (await db.query(
-    'SELECT id, home_team_id AS home_id, away_team_id AS away_id FROM mdparty_fixture WHERE round_id = $1 ORDER BY sort_order',
-    [round.id]
-  )).rows;
-  const results = await resultsSoFar(db, room.id);
-  const playSeed = newSeed();
-
-  const played = playFixtures({ teams, fixtures, results, roundNumber: room.current_round, seed: playSeed });
-
-  // One statement for all six results.
-  const params = [];
-  const values = played.map((f) => {
-    params.push(f.id, f.home_rating, f.away_rating, f.home_goals, f.away_goals, JSON.stringify(f.goals));
-    const n = params.length;
-    return `($${n - 5}::int, $${n - 4}::int, $${n - 3}::int, $${n - 2}::int, $${n - 1}::int, $${n}::jsonb)`;
-  });
-  await db.query(
-    `UPDATE mdparty_fixture f SET home_rating = v.hr, away_rating = v.ar, home_goals = v.hg, away_goals = v.ag, goals = v.goals
-     FROM (VALUES ${values.join(', ')}) AS v (id, hr, ar, hg, ag, goals)
-     WHERE f.id = v.id`,
-    params
-  );
-
-  await db.query('UPDATE mdparty_round SET play_seed = $2, locked_at = NOW() WHERE id = $1', [round.id, playSeed]);
-  await db.query(`UPDATE mdparty_room SET state = 'revealing', version = version + 1 WHERE id = $1`, [room.id]);
+  const seed = newSeed();
+  for (const wr of playWarmup(teams, seed)) {
+    const roundId = (await db.query(
+      `INSERT INTO mdparty_round (room_id, round_number, draw_seed, play_seed, locked_at) VALUES ($1, $2, $3, $3, NOW()) RETURNING id`,
+      [room.id, wr.round_number, seed]
+    )).rows[0].id;
+    const params = [];
+    const values = wr.fixtures.map((f, i) => {
+      params.push(roundId, i + 1, f.home_id, f.away_id, f.home_goals, f.away_goals, JSON.stringify(f.goals));
+      const n = params.length;
+      return `($${n - 6}, $${n - 5}, $${n - 4}, $${n - 3}, $${n - 2}, $${n - 1}, $${n}::jsonb, NOW())`;
+    });
+    await db.query(
+      `INSERT INTO mdparty_fixture (round_id, sort_order, home_team_id, away_team_id, home_goals, away_goals, goals, locked_at)
+       VALUES ${values.join(', ')}`,
+      params
+    );
+  }
 }
 
-/** True when every player still in the room has sent a coupon for the current round. */
-async function everyoneSubmitted(db, room) {
-  const result = await db.query(
-    `SELECT COUNT(*) FILTER (WHERE s.player_id IS NULL) AS waiting
-     FROM mdparty_player p
-     JOIN mdparty_round r ON r.room_id = p.room_id AND r.round_number = $2
-     LEFT JOIN mdparty_submission s ON s.round_id = r.id AND s.player_id = p.id
-     WHERE p.room_id = $1 AND p.removed_at IS NULL`,
+/**
+ * The match being played or predicted now in the room's current round (§5): the first that has not
+ * kicked off. `opensAt` is when it starts taking predictions - once the match before it has finished
+ * on screen - or null for the round's first. `fixture` is null once all six have kicked off.
+ */
+async function currentMatch(db, room) {
+  const fixtures = (await db.query(
+    `SELECT f.id, f.sort_order, f.home_team_id, f.away_team_id, f.locked_at
+     FROM mdparty_fixture f JOIN mdparty_round r ON r.id = f.round_id
+     WHERE r.room_id = $1 AND r.round_number = $2 ORDER BY f.sort_order`,
     [room.id, room.current_round]
+  )).rows;
+  const index = fixtures.findIndex((f) => f.locked_at === null);
+  if (index === -1) return { fixtures, index: fixtures.length, fixture: null, opensAt: null };
+  const previous = fixtures[index - 1];
+  return {
+    fixtures,
+    index,
+    fixture: fixtures[index],
+    opensAt: previous ? new Date(new Date(previous.locked_at).getTime() + REVEAL_MS) : null
+  };
+}
+
+/** True once a match takes predictions: the one before it has finished on screen (§5). */
+function matchIsOpen(match, now = new Date()) {
+  return match.fixture !== null && (match.opensAt === null || now.getTime() >= match.opensAt.getTime() - REVEAL_EARLY_MS);
+}
+
+/** True when every player still in the room has predicted this match. */
+async function everyoneChose(db, room, fixtureId) {
+  const result = await db.query(
+    `SELECT COUNT(*)::int AS waiting
+     FROM mdparty_player p
+     WHERE p.room_id = $1 AND p.removed_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM mdparty_prediction pr WHERE pr.player_id = p.id AND pr.fixture_id = $2)`,
+    [room.id, fixtureId]
   );
-  return Number(result.rows[0].waiting) === 0;
+  return result.rows[0].waiting === 0;
+}
+
+/**
+ * Kick off one match and play it (§4.5): the result exists from this moment and not before. After
+ * the round's last match the room moves to 'revealing'. The caller holds the room row FOR UPDATE and
+ * has checked the match is the current one, so it is played once.
+ */
+async function kickOffMatch(db, room, fixture) {
+  const teams = await gameTeams(db, room);
+  const playSeed = newSeed();
+  const played = playFixture({
+    teams,
+    fixture: { home_id: fixture.home_team_id, away_id: fixture.away_team_id },
+    results: await resultsSoFar(db, room.id),
+    seed: playSeed
+  });
+  await db.query(
+    `UPDATE mdparty_fixture SET home_goals = $2, away_goals = $3, goals = $4::jsonb, play_seed = $5,
+            home_rating = $6, away_rating = $7, locked_at = NOW()
+     WHERE id = $1`,
+    [fixture.id, played.home_goals, played.away_goals, JSON.stringify(played.goals), playSeed,
+      Math.round(played.home_window), Math.round(played.away_window)]
+  );
+  const left = (await db.query(
+    'SELECT COUNT(*)::int AS n FROM mdparty_fixture WHERE round_id = (SELECT round_id FROM mdparty_fixture WHERE id = $1) AND locked_at IS NULL',
+    [fixture.id]
+  )).rows[0].n;
+  if (left === 0) {
+    await db.query(
+      `UPDATE mdparty_round SET locked_at = NOW(), play_seed = $2 WHERE id = (SELECT round_id FROM mdparty_fixture WHERE id = $1)`,
+      [fixture.id, playSeed]
+    );
+    await db.query(`UPDATE mdparty_room SET state = 'revealing', version = version + 1 WHERE id = $1`, [room.id]);
+  } else {
+    await bumpVersion(db, room.id);
+  }
 }
 
 /**
@@ -406,21 +482,25 @@ async function buildState(db, room, player) {
   const [teams, playersRes, roundsRes, predictionsRes, clockRes, bankersRes] = await Promise.all([
     gameTeams(db, room),
     db.query(
+      // submitted: has predicted the match now taking predictions (one match at a time, §5).
       `SELECT p.id, p.display_name, p.is_host, p.is_bot,
-              EXISTS (SELECT 1 FROM mdparty_submission s JOIN mdparty_round r ON r.id = s.round_id
-                      WHERE s.player_id = p.id AND r.room_id = p.room_id AND r.round_number = $2) AS submitted
+              EXISTS (SELECT 1 FROM mdparty_prediction pr
+                      WHERE pr.player_id = p.id AND pr.fixture_id = (
+                        SELECT f.id FROM mdparty_fixture f JOIN mdparty_round r ON r.id = f.round_id
+                        WHERE r.room_id = p.room_id AND r.round_number = $2 AND f.locked_at IS NULL
+                        ORDER BY f.sort_order LIMIT 1)) AS submitted
        FROM mdparty_player p WHERE p.room_id = $1 AND p.removed_at IS NULL ORDER BY p.joined_at, p.id`,
       [room.id, room.current_round]
     ),
     db.query(
       `SELECT r.round_number, r.locked_at, f.id, f.sort_order, f.home_team_id, f.away_team_id,
-              f.home_goals, f.away_goals, f.goals
+              f.home_goals, f.away_goals, f.goals, f.locked_at AS fixture_locked_at
        FROM mdparty_round r JOIN mdparty_fixture f ON f.round_id = r.id
        WHERE r.room_id = $1 ORDER BY r.round_number, f.sort_order`,
       [room.id]
     ),
     db.query(
-      `SELECT pr.player_id, pr.fixture_id, pr.team_id, r.round_number,
+      `SELECT pr.player_id, pr.fixture_id, pr.team_id, pr.is_banker, r.round_number,
               f.home_team_id, f.away_team_id, f.home_goals, f.away_goals
        FROM mdparty_prediction pr
        JOIN mdparty_fixture f ON f.id = pr.fixture_id
@@ -439,7 +519,9 @@ async function buildState(db, room, player) {
       [room.id]
     )
   ]);
+  // A banker is on the prediction itself since 2026-11-30; rooms played before kept it on the coupon.
   const bankers = new Set(bankersRes.rows.map((b) => `${b.player_id}:${b.banker_fixture_id}`));
+  for (const pr of predictionsRes.rows) if (pr.is_banker) bankers.add(`${pr.player_id}:${pr.fixture_id}`);
 
   const teamById = new Map(teams.map((t) => [t.id, t]));
   const allFixtures = roundsRes.rows;
@@ -447,44 +529,54 @@ async function buildState(db, room, player) {
     .filter((f) => f.home_goals !== null)
     .map((f) => ({ home_id: f.home_team_id, away_id: f.away_team_id, home_goals: f.home_goals, away_goals: f.away_goals, round_number: f.round_number }));
 
-  // Form shown beside a fixture is the form going into it: earlier rounds only.
+  // Form shown beside a fixture is the form going into it: earlier rounds only, the warm-up included
+  // (rounds -4 to 0), so round 1 has a last five. Each team plays once a round, so it is the same
+  // for every match of the round.
   const form = formByTeam(played.filter((r) => r.round_number < room.current_round));
   const teamView = (id) => {
     const t = teamById.get(id);
-    return { id, name: t.name, short_name: t.short_name, form: form.get(id) || [] };
+    return {
+      id, name: t.name, short_name: t.short_name, form: form.get(id) || [],
+      attack: t.attack, defence: t.defence,
+      shirt: { primary: t.shirt_primary, secondary: t.shirt_secondary, pattern: t.shirt_pattern }
+    };
   };
 
   let round = null;
   if (room.current_round > 0) {
     const fixtures = allFixtures.filter((f) => f.round_number === room.current_round);
-    const roundLocked = fixtures.length > 0 && fixtures[0].locked_at !== null;
+    const kickedOff = fixtures.filter((f) => f.fixture_locked_at !== null);
     const myPredictions = {};
+    let myBanker = null;
     if (player) {
       for (const pr of predictionsRes.rows) {
-        if (pr.player_id === player.id && pr.round_number === room.current_round) myPredictions[pr.fixture_id] = pr.team_id;
+        if (pr.player_id !== player.id || pr.round_number !== room.current_round) continue;
+        myPredictions[pr.fixture_id] = pr.team_id;
+        if (bankers.has(`${player.id}:${pr.fixture_id}`)) myBanker = pr.fixture_id;
       }
     }
     round = {
       number: room.current_round,
-      locked: roundLocked,
-      // When the round locked and its reveal began. Every screen plays the reveal from this moment,
-      // so the TV and the phones show a goal together (§6).
+      locked: fixtures.length > 0 && kickedOff.length === fixtures.length,
+      // When the round's last match kicked off (null until then).
       locked_at: fixtures.length > 0 ? fixtures[0].locked_at : null,
+      // The match taking predictions or about to: the first not kicked off (6 once all have).
+      current_index: kickedOff.length,
       fixtures: fixtures.map((f) => ({
         id: f.id,
         home: teamView(f.home_team_id),
         away: teamView(f.away_team_id),
+        // When this match kicked off. Every screen plays it from this moment, so the TV and the
+        // phones show a goal together (§6).
+        locked_at: f.fixture_locked_at,
         result: f.home_goals === null ? null : { home_goals: f.home_goals, away_goals: f.away_goals, goals: f.goals }
       })),
       my_predictions: myPredictions,
       // This player's banker this round, a fixture id or null.
-      my_banker: player
-        ? (bankersRes.rows.find((b) => b.player_id === player.id && b.round_number === room.current_round)?.banker_fixture_id ?? null)
-        : null,
-      // Who predicted what, per match - only once the round has locked, never while a coupon can
-      // still change (as in Matchday, docs/matchday.md §8.6). The TV names them during the
-      // one-match-at-a-time reveal (§6). Removed players are left out.
-      crowd: roundLocked ? crowdFor(fixtures, predictionsRes.rows, playersRes.rows, bankers) : null
+      my_banker: myBanker,
+      // Who predicted what, per match - only once that match has kicked off, never while it takes
+      // predictions (as in Matchday, docs/matchday.md §8.6). Removed players are left out.
+      crowd: crowdFor(kickedOff, predictionsRes.rows, playersRes.rows, bankers)
     };
   }
 
@@ -571,8 +663,11 @@ module.exports = {
   findPlayer,
   bumpVersion,
   openRound,
-  lockAndPlayRound,
-  everyoneSubmitted,
+  playWarmupRounds,
+  currentMatch,
+  matchIsOpen,
+  everyoneChose,
+  kickOffMatch,
   buildState,
   hostAction,
   roomCounts,

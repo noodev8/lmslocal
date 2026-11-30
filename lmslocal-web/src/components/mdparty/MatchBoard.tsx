@@ -13,6 +13,7 @@
 
 import type { PartyFixture } from '@/lib/api';
 import { PlayerName } from './Seats';
+import Shirt from './Shirt';
 import { provisionalPoints, type Crowd, type RevealPosition } from '@/lib/mdpartyReveal';
 
 export default function MatchBoard({
@@ -63,7 +64,10 @@ export default function MatchBoard({
           return (
             <div key={row.side} className={`grid grid-cols-[1fr_auto] items-center ${sz.row}`}>
               <div className="min-w-0 text-left">
-                <p className={`font-display ${sz.team} uppercase leading-[0.95]`}>{row.team.name}</p>
+                <p className={`flex items-center gap-[0.35em] font-display ${sz.team} uppercase leading-[0.95]`}>
+                  <Shirt shirt={row.team.shirt} className="h-[1em] w-[1em] shrink-0" />
+                  <span className="min-w-0">{row.team.name}</span>
+                </p>
                 <p className={`mt-1.5 ${sz.names}`}>
                   {who.length
                     ? who.map((id, i) => (

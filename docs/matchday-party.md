@@ -1,12 +1,14 @@
 # Matchday Party — the party game
 
 A third way to play, for one evening in one room. Friends or family predict the winners of
-made-up Premier League fixtures on their phones; when everyone has chosen, the TV turns into a
-vidiprinter and the scores come in. Points go on a table, and after 2, 3 or 4 rounds the most points
-wins. Fast, free, and played for fun.
+made-up football matches on their phones, one match at a time; when everyone has chosen, the match
+plays out on the TV and the scores come in. Points go on a table, and after 2, 3 or 4 rounds the
+most points wins. Fast, free, and played for fun.
 
-**Status, 2026-11-27: phase 0 (the engine, §4) and phase 1 (tables and routes, §7) built. No screens.** *(Out of date: the phone and TV screens are built and in preview, §9; joining reworked 2026-11-29, §5.1.)* The decisions marked *(decided)* came
-from Andreas on 2026-11-24. §10 lists what is still open. "Matchday Party" is a working name.
+**Status, 2026-11-30: built and in preview** (only `PARTY_PREVIEW_HOST_IDS` can host, §7). Rebuilt on
+2026-11-30 around made-up teams (§2, §4) and one match at a time (§5): with real clubs, hidden ratings
+and a coupon of six, no amount of studying the card changed a player's chances. The decisions marked
+*(decided)* came from Andreas. §10 lists what is still open. "Matchday Party" is a working name.
 
 This doc is the contract, as `docs/matchday.md` is for Matchday: answer a new scenario here first,
 then change the code to match. Keep section numbers stable once code cites them.
@@ -18,7 +20,7 @@ then change the code to match. Keep section numbers stable once code cites them.
 | | Matchday | Matchday Party |
 |---|---|---|
 | Played | Over weeks, on real gameweeks | One sitting, in one room, ~30–60 minutes |
-| Fixtures | Real fixtures, real results | **Real Premier League teams, made-up fixtures, simulated results** *(decided)* |
+| Fixtures | Real fixtures, real results | **Made-up teams, made-up fixtures, simulated results** *(2026-11-30; real Premier League clubs until then)* |
 | Who runs it | An organiser, through a competition | A **host**, who sets up a room and drives it *(decided)* |
 | Players | LMSLocal accounts | **A name typed on a phone. No account** |
 | Screens | Phone or web | Phones to predict, **one shared screen** (the TV) for everyone to watch |
@@ -43,19 +45,19 @@ free and the host needs an account *(decided)*, which is how it pays its way.
 
 | Rule | Decision |
 |---|---|
-| Teams | **Premier League only, to start** *(decided)*. Real club names; no crests or badges (§8). **Each game plays 12 of the 20, picked at random when the game starts** *(2026-11-27)*. A random twelve, not the top twelve: the scoring pays for backing the side fewer people picked, so it needs real underdogs. A top twelve made most matches coin-flips. A fresh twelve each game also makes repeat games feel different |
-| A round | **6 fixtures: the game's 12 teams, each playing once** *(2026-11-27; was 10 fixtures, all 20 teams)*, drawn at random. Every team plays every round, which is what makes form matter (§4.3). Six fit on one phone screen, and the reveal is about 2 minutes 10 rather than 3 minutes 40 (§6) |
-| What a player does | For each fixture, predicts the **home team or the away team to win** *(decided: winners only)*. A draw cannot be predicted, as in Matchday |
-| Players | **Always six seats** *(2026-11-25)*. A person takes a seat. **Every seat still empty when the host presses Start becomes a computer player, and not before** *(2026-11-29; they used to be seated when the room was created, so the lobby showed six names and the host could not tell who had joined)*. A computer player has an ordinary name, plays like anyone, and is **marked as a computer on every screen** *(2026-11-29; unmarked from 2026-11-25: the room has watched the empty seats become computers, and a computer "Nan" beside the real one would only confuse)*. The room is full when six people are in. Computer players send their coupons as each round opens, leaning to the stronger side with enough chance to disagree, and most take a banker |
+| Teams | **Twelve made-up teams, the same twelve every game** *(2026-11-30, replacing 12 drawn at random from the 20 Premier League clubs)*. Six matches need twelve, and a fixed cast becomes familiar: a family learns that Wobbleton score loads and let in loads, and a child can have a favourite that is always playing. Each has a short made-up name, a **shirt** (two colours and a pattern, §8) and an **attack and a defence out of five**, its character, fixed. Every evening still differs: new form from the warm-up (§4.3), new draws, home and away. The code picks twelve from however many are active, so more teams can be added later without a rebuild |
+| A round | **6 fixtures: the twelve teams, each playing once** *(2026-11-27)*, drawn at random when the round opens, then **shown, predicted and played one at a time** *(2026-11-30, §5)*. Every team plays every round, which is what keeps form moving |
+| What a player does | For the match on screen, predicts the **home team or the away team to win** *(decided: winners only)*. A draw cannot be predicted, as in Matchday. Tapping a team sends it |
+| Players | **Always six seats** *(2026-11-25)*. A person takes a seat. **Every seat still empty when the host presses Start becomes a computer player, and not before** *(2026-11-29; they used to be seated when the room was created, so the lobby showed six names and the host could not tell who had joined)*. A computer player has an ordinary name, plays like anyone, and is **marked as a computer on every screen** *(2026-11-29)*. The room is full when six people are in. Computer players predict all six as each round opens (nobody sees them until each match kicks off), leaning to the side with more dots with enough chance to disagree. **Each reads form its own way** *(2026-11-30)*: not at all, half, or fully, fixed by its seat, so the crowd mixes "goes by the dots" and "goes by the form"; computers that all ignored form were too easy to beat by following it. Most bank the match they feel surest of |
 | Picking | **A winner in every match**: no blanks *(2026-11-25)* |
 | Scoring | *(2026-11-25, replacing 3 / 1 / 0 and its bonuses)* **Your team wins: one point for each player who picked the other team.** Back City with four others and City win: 1. Back Hull on your own and Hull win: 5. All six on one team and it wins: 0. **A draw: 1 point to the side fewer players picked**, nothing to the larger side or an even split. **A loss: 0.** Bravery pays by itself, so there are no brave-few bonuses |
-| The banker | Once a round, **required** *(2026-11-27; was optional: the phone offers no "no banker" choice)*, chosen on a screen of its own after the cards: **doubles what its pick scores.** No penalty *(2026-11-25; it was +6 / −3)*. The TV gives it a tag of its own on its team's row, solid red while the team is not winning |
+| The banker | Once a round, **required** *(2026-11-27)*: **doubles what its prediction scores.** No penalty *(2026-11-25; it was +6 / −3)*. **A switch on the match's card, set before tapping the team** *(2026-11-30; it was a screen of its own after the six cards)*. The later matches are not shown in advance, so it is "this one, or wait?". Not used by the round's last match, it is on that one already. The TV gives it a tag of its own on its team's row, solid red while the team is not winning |
 | ~~The brave few, on their own, the crowd~~ | *(Tried on 2026-11-25 and replaced the same day by the scoring above, which rewards the smaller side without them.)* |
 | Length | **2, 3 or 4 rounds**, chosen by the host at setup *(2026-11-27, with shorter rounds; was 1, 2 or 3 from 2026-11-25, and 4, 6 or 8 before that)* |
-| Locking | **The host kicks off**, and that is the only way a round locks *(2026-11-25; it used to lock itself when the last coupon arrived, which started the reveal before the room was ready)*. Once the host has sent their own coupon, their screen shows only who is still to send, then Kick off once everyone has *(2026-11-27; the host does not go back to their cards)*. While anyone is still to send, a smaller **Kick off without them** is there too; who they are is on the TV and every phone, and their coupon scores 0. **Sent is final** *(2026-11-29; players could change and resend until kick-off, which let a kick-off land mid-edit)*: a player who has sent waits on a panel - Sent, their banker, who is still to send. Fixtures left blank score 0 |
-| Results | Simulated by the engine (§4) **at lock**, never earlier, so nothing can be found out in advance |
-| The reveal | The TV plays the round as a vidiprinter (§6), then shows the table |
-| What players see | **Team names, and from round 2 each team's W/D/L form in this game** *(decided)*. No ratings, no odds |
+| Locking | **Each match kicks off by itself when the last person has predicted it** *(2026-11-30)*: "Kick-off in 3" on every screen, then the match. Until 2026-11-30 the host kicked off a whole coupon, because a coupon locking itself started the reveal before the room was ready; with one match on screen the room is already watching. The host's phone keeps **Kick off without them** for anyone dawdling; who they are is on the TV and every phone, and they score 0 on that match. **Sent is final** *(2026-11-29)*: a player who has predicted waits on the preview - their prediction, their banker, who is still to predict |
+| Results | Simulated by the engine (§4) **at each kick-off**, never earlier, so nothing can be found out in advance |
+| The reveal | Each match plays on the TV and every phone as it kicks off (§6); after the round's last match, the league |
+| What players see | **Each team's shirt, attack and defence out of five, its form (last five results, from the first match: §4.3), and which side is at home** *(2026-11-30, replacing "names, and form from round 2")*. All of it is what the engine plays with; nothing is hidden. No numbers beyond the dots, no odds (§8) |
 | Tie-break | Matchday's: points, then most winning predictions, then most predictions made. Still level, shared |
 | Phones | **Every player needs their own phone** *(decided)*. There is no pass-the-phone mode |
 
@@ -86,70 +88,68 @@ Agreed 2026-11-24, built as `services/mdPartyEngine.js` and tuned with
 `scripts/mdparty-engine-sim.js` (no database). The engine is pure: the same seed always gives the
 same result. It is a paper game played by the server: dice, windows and a count.
 
-### 4.1 Ratings
+### 4.1 Teams *(2026-11-30, replacing hidden ratings for real clubs)*
 
-Every team has a **rating from 1 to 100** that we set and maintain. It is a judgement, not
-computed from live data, so no feed can break the game. Reviewed each season and at promotion and
-relegation. The first set is **provisional**, in the sim script; once agreed it moves to the
-`mdparty_team` table (§7). Ratings are never shown to players (§2).
+Every team has an **attack** and a **defence out of five**: its character, set by us, the same every
+game, and shown on its card as dots. Stored in `mdparty_team` (§7). The twelve:
 
-### 4.2 A match *(decided)*
+| Team | Attack | Defence | | Team | Attack | Defence |
+|---|---|---|---|---|---|---|
+| Thundermere | 5 | 5 | | Grumbleton | 4 | 3 |
+| Kettle City | 5 | 4 | | Drizzleford | 3 | 4 |
+| Rocketby | 5 | 3 | | Wobbleton | 5 | 1 |
+| Ironbury | 3 | 5 | | Puddlecombe | 3 | 3 |
+| Biscuit Town | 4 | 4 | | Snoozeby | 2 | 4 |
+| | | | | Fogbottom | 2 | 3 |
+| | | | | Little Muddle | 2 | 2 |
+
+**Why nothing is hidden.** Until 2026-11-30 a club's strength was a hidden rating and the W/D/L strip
+recorded only luck. Simulated, a player who knew the hidden ratings exactly won no more games than one
+who flipped a coin (22% against 21%, five computer players, a fair share 17%). The scoring pays one
+point per player on the other side, and the computers already leaned to the stronger club, so what a
+player knew was already in the crowd. Judgement has to have something to find. Now it is the form.
+
+### 4.2 A match *(decided; windows from attack and defence since 2026-11-30)*
 
 - A match is **9 blocks of ten minutes**.
 - In each block **both teams roll** a number from 0 to 100. A roll inside the team's **window** is a
   goal. Both can score in the same block; a draw is simply level counts.
-- A team's window is **22 × its share of the chances** *(decided 2026-11-25; was 31)*. A share, not the bare rating, so two
-  strong sides do not trade six goals each and two weak ones do not draw 0–0 every time.
-- The share comes from the **gap** between the two ratings, on a curve 48 wide *(decided)*. Not
-  their ratio: as a ratio, a gap of 30 counted for less at the top of the league than at the bottom,
-  and Man City finished a 6-round game in the bottom half 24% of the time. On the gap it is 14%.
-- The home side adds **10** to its rating before the gap is taken *(decided; was 5)*: home 44%,
-  draw 23%, away 33%, close to real Premier League seasons.
+- A team's window is **11 + 2.5 × (its attack − the other team's defence)**, as a percentage, kept
+  between 1 and 30. 5 attack against 1 defence is 21% (about 1.9 goals); 1 against 5 is 1%.
+- **Home:** the home side adds **½** to its attack and to its defence.
+- **Form** (§4.3) adds to both as well.
 
-Measured over 100,000 matches each (2026-11-24):
+Measured over 100,000 matches each (`node scripts/mdparty-engine-sim.js`, 2026-11-30):
 
-| Match-up | Home wins | Draw | Away wins |
-|---|---|---|---|
-| Top v bottom (92 v 20) | 75% | 20% | 5% |
-| Bottom v top (20 v 92) | 9% | 23% | 68% |
-| Top half v bottom half (74 v 48) | 55% | 28% | 17% |
-| Evenly matched (62 v 60) | 41% | 31% | 28% |
+| Match-up | Home wins | Draw | Away wins | Goals |
+|---|---|---|---|---|
+| Strongest v weakest (Thundermere v Little Muddle) | 80% | 17% | 3% | 2.0 |
+| Weakest v strongest (Little Muddle v Thundermere) | 9% | 23% | 68% | 2.0 |
+| All attack v all defence (Wobbleton v Ironbury) | 30% | 28% | 42% | 2.4 |
+| Evenly matched (Grumbleton v Drizzleford) | 40% | 31% | 28% | 2.0 |
+| Strongest on five defeats v weakest on five wins | 54% | 29% | 17% | 2.0 |
 
-About **2.0 goals a match**, about 12 in a round of six *(lowered from 2.8, the Premier League
-average, on 2026-11-25)*. The goal is the excitement, so each should be rarer than in real football.
-The cost, chosen knowingly: more draws (29%) and 0–0s (12%), and short games a little more open
-(Man City finish 6 rounds in the bottom half about 1 game in 6, Hull reach the top half about 1 in
-12). The common scorelines are 1–0 (27%), 2–0, 1–1 and 2–1.
+Over whole games: about **2.1 goals a match**, home 42% / draw 28% / away 30%, the side with more dots
+(home counted as one) wins 52% and loses 21%. That is much as the real-club engine had it (49% / 22%).
+The common scorelines are 1–0, 1–1, 2–0 and 2–1.
 
-### 4.3 Form: the league-position bonus *(decided)*
+### 4.3 Form, and the warm-up *(2026-11-30, replacing the league-position bonus)*
 
-- From **round 2**, each team adds **(13 − its position) × 1** to its rating, from the teams' own
-  table in this game: top +12, bottom +1 *(2026-11-27, with 12 teams; was 21 − position)*. Round 1
-  has no table and no bonus.
-- **×1, not ×2.** After a round or two the table is mostly goal difference, and ×2 let one lucky
-  weekend count for more than the club.
-- The bonus lives only in the game and never changes a stored rating.
-- Players see form in two places: the W/D/L strip beside each team when predicting, and **the
-  teams' table on the TV after each reveal** *(decided)*, which is what explains why Hull suddenly
-  look dangerous.
+- **Form is a team's last five results**, shown as W / D / L.
+- **Every win in it adds 0.2 to the team's attack and to its defence; every defeat takes 0.2 off.**
+  Draws count nothing. Five wins in a row is a whole extra dot on each; five defeats cost one.
+- **The warm-up.** When the host presses Start, five rounds are played among the twelve before
+  round 1, drawn and played like real rounds, form building as they go. Nobody predicts or watches
+  them; they are stored as rounds −4 to 0. Every team has a last five on the very first card, and form
+  counts from the first match. Each match played tonight then pushes the oldest result off.
+- Each team plays once a round, so its form is the same for every match of the round.
 
-Re-run on 2026-11-27 for the random twelve (20,000 games of each length; `node
-scripts/mdparty-engine-sim.js`). The favourite wins 49% of its matches and loses 22%, so the game
-stays open. Picking twelve at random changes nothing about a single match, and makes almost no
-difference to how a game turns out: the strongest team in the game finishes in the bottom half about
-as often as Man City did in the full league. The weakest team in the game reaches the top half a
-little more often than Hull did, because it is less often as weak as Hull. The best-to-worst gap in a
-random twelve is 70 at the median (72 in the full league) and under 54 only one game in ten, so most
-games still have a clear favourite and a clear underdog.
-
-| Rounds | Strongest team finishes bottom half | Weakest team finishes top half | Same, all 20 teams |
-|---|---|---|---|
-| 2 | 29% | 22% | 30% / 20% |
-| 3 | 25% | 18% | 25% / 15% |
-| 4 | 22% | 15% | 22% / 12% |
-
-Man City plays in 60% of games (12 of 20). A short game is meant to allow a story; over a full
-38 rounds City finish in the bottom half about 1% of the time.
+Why it works, simulated (20,000 three-round games, one player against five computer players, a fair
+share 17%): flipping a coin wins 16%, always going with more dots 23%, always going with the better
+form 31%, weighing everything perfectly 34%. Form is where the judgement is, and it is easy: a child
+who goes for the better form does nearly as well as a perfect calculator, and a coin still wins one game
+in six. A short game still allows a story: the strongest team finishes in the bottom half 20% of
+two-round games, 15% of three, 13% of four.
 
 ### 4.4 Goal times
 
@@ -158,13 +158,12 @@ plays (§6).
 
 ### 4.5 Two steps, two seeds
 
-- **When the game starts**, the engine picks its 12 teams from the 20 (`pickTeams`, seeded from the room id, so nothing is stored). Every round
-  of that game uses the same twelve.
+- **When the game starts**, the engine picks its twelve teams (`pickTeams`, seeded from the room id, so nothing is stored; with twelve in the pool, all of them) and plays the warm-up (§4.3) with a seed of its own.
 - **When a round opens**, the engine draws the fixtures: the twelve paired at random, home side
-  at random.
-- **When it locks**, and never before, the engine plays them with a second seed. No result exists
-  while a prediction can still change.
-- Both seeds are stored with the round, so any result can be played again to check it.
+  at random. The draw seed is stored with the round.
+- **When each match kicks off**, and never before, the engine plays it with a fresh seed, stored on
+  the fixture (`mdparty_fixture.play_seed`). No result exists while it can still be predicted.
+- Every result can be played again from its seed to check it.
 
 ---
 
@@ -176,18 +175,22 @@ plays (§6).
    takes the next seat, on every screen at once.
 3. **Host starts the game.** Every empty seat becomes a computer player, the game's twelve teams are
    picked and round 1's fixtures are drawn.
-4. **Players predict** on their phones. The TV shows who has finished — names only, never what
-   they chose.
-5. **The host kicks off**, once everyone has sent a coupon (or earlier). That locks the round.
-6. **The engine plays the round** (§4), and the TV runs the vidiprinter (§6).
-7. **The league** fills the TV once the results are in, and appears under each player's own result on
-   their phone, so nobody has to be watching the TV.
-8. **The host presses Next round**, straight from the results: the next coupon opens on every phone.
-   There is no separate tables step *(2026-11-25: it was a press for nothing)*. Repeat from step 4.
+4. **One match at a time** *(2026-11-30)*: the match's preview fills the TV (both teams' shirts, attack,
+   defence and form, and who is still to predict it) and every phone shows its card. The room studies
+   and argues over the same match; that is the party.
+5. **It kicks off by itself** when the last person has predicted it ("Kick-off in 3"), or when the host
+   kicks off without them. The engine plays it at that moment (§4).
+6. **The match plays** on the TV and every phone (§6), and the players' league moves at full time.
+   When it has finished, the next match's preview appears: back to step 4, six times.
+7. **After the round's last match** the league takes the screen, on the TV and every phone.
+8. **The host presses Next round** (or Show the champion): the next round's first match opens
+   everywhere. Repeat from step 4.
 9. After the last round, **the final table** and a winner.
 
-Room states, in order: `lobby → open → revealing → table → (open … ) → finished`. Locking and
-playing a round are one step, so there is no separate locked state. Only the host moves a room from
+Room states, in order: `lobby → open → revealing → (open … ) → finished`. `open` is a round in play,
+its matches predicted and played one by one; `revealing` starts when its last match kicks off. Which
+match is on screen is not stored: it is the first not kicked off, once the one before it has finished
+playing (`locked_at` + the match's length, §6). `table` is from an older flow. Only the host moves a room from
 one state to the next. The host can end the game from any state.
 
 ### 5.1 Joining *(2026-11-29)*
@@ -224,11 +227,16 @@ computer player's mark used on every screen).
 
 The moment the game exists for. **One match at a time** (decided 2026-11-24). Ten matches playing out
 at once was a wall of numbers: nobody can follow ten scores in fifty seconds, or tell whom to watch.
-So the round is revealed match by match, like a results show reading the scores out. The rules and
-the coupon are unchanged: players still predict all six.
+So the round is revealed match by match, like a results show reading the scores out.
 
-**Each match, about 21½ seconds** (`lib/mdpartyReveal.ts`), after a 4-second kick-off countdown once
-per round; a round of six takes about 2 minutes 10 (a round of ten took 3 minutes 40) *(slowed from 15 seconds a match on 2026-11-25: it felt frantic; full time then held longer, to take in the result and the league moving)*:
+**Since 2026-11-30 each match is predicted on its own too** (§5): its preview on the TV while the room
+predicts it (`TeamCard.tsx`, `MatchPreview`; the phone has `PickCard`), then it kicks off and plays
+as below, then the next. A choice pays off half a minute after it is made, the TV is the room's study
+during the choosing, and a player can see the league before each match and decide to be brave.
+
+**Each match, about 21½ seconds** (`lib/mdpartyReveal.ts`), after a 3-second kick-off countdown before
+every match *(2026-11-30; it was 4 seconds once a round)*, so 26 seconds from kick-off to the next
+match's preview; the server mirrors that length to know when the next match takes predictions *(slowed from 15 seconds a match on 2026-11-25: it felt frantic; full time then held longer, to take in the result and the league moving)*:
 
 | Part | Time | The TV | The phone |
 |---|---|---|---|
@@ -315,13 +323,13 @@ exists reads them.
 
 | Table | What |
 |---|---|
-| `mdparty_team` | The 20 teams and their ratings (§4.1). Seeded with the provisional set |
+| `mdparty_team` | The teams: the twelve made-up ones active, with attack, defence and shirt (`2026-11-30-mdparty-made-up-teams.sql`); the 20 real clubs kept inactive, so an old room still names its teams. `rating` is only for code from before |
 | `mdparty_room` | One game: code, host, state, rounds, current round, `version`, expiry |
 | `mdparty_player` | Everyone in the room, host included. A hashed token; `user_id` for the host only |
 | `mdparty_round` | A round, with its draw seed and, once locked, its play seed |
-| `mdparty_fixture` | Six a round. Goals, goal minutes and the effective ratings, null until locked |
-| `mdparty_submission` | A player has sent their coupon for a round (it may be all blanks) |
-| `mdparty_prediction` | One row per predicted match; points are derived, never stored |
+| `mdparty_fixture` | Six a round, and six for each warm-up round (rounds −4 to 0). `locked_at` (its kick-off), `play_seed`, goals and goal minutes, null until it kicks off. `home_rating` / `away_rating` now hold the two windows (%), for checking |
+| `mdparty_submission` | The coupon of a round played before 2026-11-30, with its banker. No longer written |
+| `mdparty_prediction` | One row per predicted match, `is_banker` on the one banked; points are derived, never stored |
 
 Inside a party the foreign keys **cascade**, so deleting a room removes everything under it in one
 statement. That is the whole prune script.
@@ -333,9 +341,9 @@ statement. That is the whole prune script.
 | `create-mdparty-room` | Host (JWT) | Rounds 2/3/4. Returns the code and the host's player token. Finishes any other unfinished room of the host's. No computer players yet |
 | `join-mdparty-room` | Anyone | Code and a name; returns a player token. Lobby only; `ROOM_FULL` at six. Rate limited like the competition join lookup |
 | `get-mdparty-state` | TV, phones | The whole room as a screen needs it. `known_version` makes an unchanged poll one read. Its own rate limit (§7.1) |
-| `set-mdparty-predictions` | Player token | The whole coupon at once; replaces an earlier one. Says whether everyone has now sent one; never locks the round |
+| `set-mdparty-prediction` | Player token | The match on screen and the banker switch. Sent is final. The last one in kicks the match off (2026-11-30; replaced `set-mdparty-predictions`, the coupon) |
 | `start-mdparty-game` | Host | Needs 1 player, so the host can play alone. Seats the computer players, then draws round 1 |
-| `lock-mdparty-round` | Host | **Kick off**: locks and plays the round, and every screen starts the reveal |
+| `kick-off-mdparty-match` | Host | **Kick off without them**: plays the match on screen now (2026-11-30; replaced `lock-mdparty-round`) |
 | `show-mdparty-table` | Host | Reveal → tables; after the last round, straight to the finish |
 | `next-mdparty-round` | Host | Reveal (or tables) → next round. For a room already on its last round's tables, the finish |
 | `remove-mdparty-player` | Host | Not the host. Never locks the round. In the lobby the seat is free again |
@@ -368,8 +376,10 @@ minutes per address) would freeze a room of ten devices in about three minutes, 
   prize field.
 - **No betting words**, as in `docs/matchday.md` §2: "predict" and "prediction", never "back",
   "bet", "odds" or "stake". Ratings are shown as form, not as odds.
-- **Club names only.** No crests, kits or league branding: the names state facts about real clubs;
-  the badges are someone else's property.
+- **Made-up teams only** *(2026-11-30)*. No real club's name, crest or kit, and no name close to
+  one. Shirts are ours: two colours and a pattern, drawn flat as if printed, the one place outside
+  the two inks (`docs/design-system.md` §2), never on text or buttons. Avoid a real club's best-known
+  colours and pattern together.
 - **Names are shown on a TV.** Keep them short, and let the host remove a player.
 - **Not a recreation of an existing party game.** The phones-plus-TV shape is a genre; the
   game, its look and its words are ours.
@@ -401,11 +411,11 @@ is a game; a beautiful vidiprinter showing dull results is not.
 | 0 | ~~Players in a room~~ | **Decided 2026-11-25: six seats**, filled by people and then computer players (§2, §5.1); was 1 to 8 phones, and 20 before that. A seventh person sees the seats stamped Full. One person is the host alone with five computers; there is no separate solo mode |
 | 1 | ~~Does the host need an account?~~ | **Decided 2026-11-24: yes**, a free account; players never need one. It is the reason to build a free game, and it stops anonymous rooms being created in bulk |
 | 2 | ~~How many fixtures a round?~~ | **Decided 2026-11-27: 6, from a random 12 of the 20** (was all 10 from 2026-11-24). Every team in the game still plays every round, so form counts (§2) |
-| 3 | ~~What do players see before predicting?~~ | **Decided 2026-11-24: names plus in-game form** from round 2 (§4.3). No ratings shown |
+| 3 | ~~What do players see before predicting?~~ | **Decided 2026-11-30: shirt, attack and defence out of five, form from the first match, home** (§2, §4). Was names plus in-game form from round 2 |
 | 4 | ~~Late joiners~~ | **Decided 2026-11-24: no.** Joining closes when the host starts the game. Keep it simple |
 | 5 | **A timer** | Not needed for a room that waits (§2). Possibly a host option later |
 | 6 | ~~If the host leaves~~ | **Decided 2026-11-24: the game ends.** No handover |
 | 7 | ~~Sound~~ | **Decided 2026-11-24: yes.** A typing sound and a goal chime on the TV, the only device that plays it |
 | 8 | **The name** | "Matchday Party" is a working name |
-| 9 | **Other leagues** | Premier League only to start *(decided)*. The Championship would come with its own ratings |
+| 9 | ~~Other leagues~~ | **Overtaken 2026-11-30: made-up teams.** More can be added to the pool; the code picks twelve |
 | 10 | ~~The app~~ | **Decided 2026-11-24: a game is started from the LMSLocal app or the website**, by a registered player. Whether players' phones use the app, the browser or both is a build question |

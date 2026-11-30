@@ -157,44 +157,10 @@ export default function PartyTvPage() {
         </div>
       )}
 
-      {/* ------------------------------------------------------------ predicting */}
-      {room.state === 'open' && round && (
-        <div className="pt-[3vh]">
-          <h1 className={`${HEADING} text-[clamp(3rem,6vw,5.5rem)]`}>Who wins?</h1>
-          <p className="mt-3 text-[clamp(1.1rem,1.8vw,1.6rem)] text-ink-fade">
-            {players.length > 0 && players.every((p) => p.submitted)
-              ? <span className="font-display text-[1.4em] uppercase text-ink">Everyone&apos;s in &middot; waiting for the host to kick off</span>
-              : 'Predict on your phone. The host kicks off once everyone has sent theirs.'}
-          </p>
-          <div className="mt-8 grid gap-10 lg:grid-cols-[1.4fr_1fr]">
-            <ol className="divide-y divide-ink/20 border-y border-ink/30">
-              {round.fixtures.map((f) => (
-                <li key={f.id} className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-2 font-data text-[clamp(1rem,2vw,1.7rem)]">
-                  <span className="truncate text-right uppercase">{f.home.name} <Form form={f.home.form} /></span>
-                  <span className="text-ink-fade">v</span>
-                  <span className="truncate uppercase"><Form form={f.away.form} /> {f.away.name}</span>
-                </li>
-              ))}
-            </ol>
-            <div>
-              <p className={`${LABEL} text-ink-fade`}>Sent &middot; {players.filter((p) => p.submitted).length} of {players.length}</p>
-              <ul className="mt-4 space-y-2">
-                {players.map((p) => (
-                  // Light rows, not solid black (2026-11-27: a column of black bars was too heavy for
-                  // the room's screen). Sent is a paper row with a red tick; still thinking is faded.
-                  <li key={p.id} className={`flex items-center justify-between border px-4 py-2 font-display text-[clamp(1.4rem,2.4vw,2.2rem)] uppercase ${p.submitted ? 'border-ink/20 bg-stock-lit text-ink' : 'border-dashed border-ink/20 text-ink-fade/70'}`}>
-                    <PlayerName name={p.name} bot={p.is_bot} />
-                    <span className={`${LABEL} ${p.submitted ? 'text-overprint' : ''}`}>{p.submitted ? '✓ Sent' : 'Thinking'}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------ reveal */}
-      {room.state === 'revealing' && round && (
+      {/* ------------------------------------------------------------ the round */}
+      {/* One match at a time (2026-11-30, §5): the preview of the match the room is predicting, big,
+          with who is still to predict it; then the match; the league beside it throughout. */}
+      {(room.state === 'open' || room.state === 'revealing') && round && (
         <div className="pt-[2vh]">
           <TvReveal
             key={round.number}
@@ -202,8 +168,9 @@ export default function PartyTvPage() {
             crowd={round.crowd}
             players={players}
             table={state?.players_table ?? []}
-            lockedAt={round.locked_at}
             offsetMs={offsetMs}
+            roundNumber={round.number}
+            waitingFor={players.filter((p) => !p.submitted).map((p) => p.name)}
           />
         </div>
       )}
@@ -290,23 +257,5 @@ function Screen({ children, code, round }: { children: React.ReactNode; code?: s
       </header>
       {children}
     </div>
-  );
-}
-
-function Form({ form }: { form: ('W' | 'D' | 'L')[] }) {
-  if (form.length === 0) return null;
-  return (
-    <span className="mx-1 inline-flex gap-0.5 align-middle">
-      {form.map((f, i) => (
-        <span
-          key={i}
-          className={`inline-flex h-5 w-5 items-center justify-center font-data text-[12px] ${
-            f === 'W' ? 'bg-ink text-stock-lit' : f === 'L' ? 'border border-overprint text-overprint' : 'border border-ink/40 text-ink-fade'
-          }`}
-        >
-          {f}
-        </span>
-      ))}
-    </span>
   );
 }

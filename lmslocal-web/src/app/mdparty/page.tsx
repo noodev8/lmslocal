@@ -21,7 +21,10 @@
   carries on the same game. The page polls the room's state every two seconds with the version it
   already has, so an idle poll is one cheap read.
 
-  Still to come (phases 3-4): the TV view with the vidiprinter and sound, and the finished design.
+  ONE MATCH AT A TIME (2026-11-30, §5). A round's six matches are predicted and played one by one:
+  the phone shows the match's card (PickCard), a tap sends it, and once the last person is in it
+  kicks off by itself and plays here exactly as on the TV (TvReveal). Then the next card. This
+  replaced the six-card coupon, which shared Matchday's CardStrip; that strip is untouched.
   Words follow docs/matchday.md §2: "predict" and "prediction", never "pick" or any betting word.
 */
 
@@ -29,12 +32,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { partyApi, type PartyState, type PartyFixture, type PartyPlayersRow } from '@/lib/api';
-import CardStrip, { type StripFixture, type TapOutcome } from '@/components/coupon/CardStrip';
+import { partyApi, type PartyState, type PartyPlayersRow } from '@/lib/api';
 import TvReveal from '@/components/mdparty/TvReveal';
+import { PickCard } from '@/components/mdparty/TeamCard';
 import { Confetti } from '@/components/mdparty/Celebration';
-import { clockOffset, ordinal, useRevealPosition } from '@/lib/mdpartyReveal';
-import { outcomeWord, signedPoints } from '@/lib/games';
+import { clockOffset, ordinal, useRoundPosition } from '@/lib/mdpartyReveal';
 import { LABEL, EYEBROW, HEADING, PANEL, BTN_PRIMARY, BTN_OUTLINE } from '@/lib/design';
 import { PlayerName, SeatBoard, SeatStrip, type SeatStamp } from '@/components/mdparty/Seats';
 import PointsRules from '@/components/mdparty/PointsRules';
@@ -49,45 +51,6 @@ function loadSession(): Session | null {
   } catch {
     return null;
   }
-}
-
-// This browser's coupon not yet sent, for one game and round (2026-11-29). Cleared when it is sent;
-// a draft for another game or round is ignored and overwritten.
-const DRAFT_KEY = 'mdparty_draft';
-type Draft = { code: string; round: number; coupon: Record<number, number>; banker: number | null };
-
-function loadDraft(code: string | undefined, round: number): Draft | null {
-  if (!code) return null;
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null') as Draft | null;
-    return d && d.code === code && d.round === round ? d : null;
-  } catch {
-    return null;
-  }
-}
-
-/*
-  A party fixture as a card in the shared strip (components/coupon/CardStrip.tsx, the same cards as
-  Matchday). Team ids are the keys. `chosen` comes from this phone's coupon while the round is open,
-  and from the predictions the server holds once it has locked.
-*/
-function toStripFixture(f: PartyFixture, chosen: number | undefined, banker = false): StripFixture {
-  const winner = !f.result || f.result.home_goals === f.result.away_goals
-    ? null
-    : f.result.home_goals > f.result.away_goals ? f.home : f.away;
-  const score = f.result ? `${f.result.home_goals}–${f.result.away_goals}` : '';
-  const resultKey = !f.result ? null : winner ? String(winner.id) : 'DRAW';
-  const chosenKey = chosen === undefined ? null : String(chosen);
-  const points = !f.result || chosenKey === null ? null : resultKey === 'DRAW' ? 1 : resultKey === chosenKey ? 3 : 0;
-  return {
-    id: f.id,
-    home: { key: String(f.home.id), name: f.home.name, form: f.home.form },
-    away: { key: String(f.away.id), name: f.away.name, form: f.away.form },
-    chosen: chosenKey,
-    banker,
-    resultText: f.result ? (winner ? `${winner.name} won ${score}` : `Draw ${score}`) : null,
-    outcome: points === null ? null : { word: outcomeWord(chosenKey, resultKey), points: signedPoints(points) },
-  };
 }
 
 function League({ table, meId, final, bots }: { table: PartyPlayersRow[]; meId: number | undefined; final: boolean; bots: Set<number> }) {
@@ -122,17 +85,8 @@ export default function PartyPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rounds, setRounds] = useState(2);
-  const [coupon, setCoupon] = useState<Record<number, number>>({});
-  // This round's banker on this phone: one of the coupon's own predictions, or none (§2).
-  const [banker, setBanker] = useState<number | null>(null);
-  // The coupon is two steps: the cards, then the banker on a screen of its own (2026-11-25). A banker
-  // button on each card went by too fast - the cards move on after a tap - and choosing a banker
-  // means comparing the predictions, which one card at a time cannot show.
-  const [step, setStep] = useState<'cards' | 'banker'>('cards');
-  // The pause between the last tap and the banker screen: the Next button is not shown in it, or it
-  // flashes up and is gone (2026-11-29).
-  const [advancing, setAdvancing] = useState(false);
-  const [couponRound, setCouponRound] = useState(0);
+  // The banker switch on the card of the match on screen (§2): once a round, set before the tap.
+  const [bankerOn, setBankerOn] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinName, setJoinName] = useState('');
@@ -275,29 +229,6 @@ export default function PartyPage() {
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
   };
 
-  // A fresh coupon for each round, seeded from this browser's unsent taps for this round if it has
-  // any, else from anything already sent.
-  useEffect(() => {
-    const round = state?.round;
-    if (!round || round.number === couponRound) return;
-    const draft = loadDraft(state?.room?.code, round.number);
-    const seeded: Record<number, number> = {};
-    for (const [fixtureId, teamId] of Object.entries(draft?.coupon ?? round.my_predictions)) seeded[Number(fixtureId)] = Number(teamId);
-    setCoupon(seeded);
-    setBanker(draft ? draft.banker : round.my_banker ?? null);
-    setStep('cards');
-    setCouponRound(round.number);
-  }, [state?.round, state?.room?.code, couponRound]);
-
-  // Taps are kept in the browser as they are made (2026-11-29): the server only has the coupon once
-  // the banker sends it, so a refresh or a trip to the dashboard mid-coupon used to lose them.
-  useEffect(() => {
-    const code = state?.room?.code;
-    if (!code || !couponRound || state?.round?.number !== couponRound || state?.room?.state !== 'open') return;
-    if (Object.keys(coupon).length === 0) { localStorage.removeItem(DRAFT_KEY); return; }
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ code, round: couponRound, coupon, banker } satisfies Draft));
-  }, [coupon, banker, couponRound, state?.room?.code, state?.room?.state, state?.round?.number]);
-
   const act = async (fn: () => Promise<{ data: { return_code: string; message?: string } }>) => {
     if (!session) return;
     setBusy(true);
@@ -316,7 +247,6 @@ export default function PartyPage() {
   const startSession = (s: Session) => {
     localStorage.setItem(SESSION_KEY, JSON.stringify(s));
     versionRef.current = undefined;
-    setCouponRound(0);
     setResumable(null);
     setNotice(null);
     setSession(s);
@@ -427,9 +357,7 @@ export default function PartyPage() {
   const me = state?.me;
   const isHost = me?.is_host === true;
   const round = state?.round;
-  const submitted = state?.players?.find((p) => p.id === me?.player_id)?.submitted === true;
   const stillToSend = (state?.players ?? []).filter((p) => !p.submitted).map((p) => p.name);
-  const everyoneSent = (state?.players?.length ?? 0) > 0 && stillToSend.length === 0;
   const lastRound = (room?.current_round ?? 0) >= (room?.rounds_total ?? 0);
   const seats = room?.seats ?? 6;
   const bots = new Set((state?.players ?? []).filter((p) => p.is_bot).map((p) => p.id));
@@ -463,29 +391,32 @@ export default function PartyPage() {
       .then(setJoinQr)
       .catch(() => setJoinQr(null));
   }, [lobbyCode]);
-  // Tapping a banker sends the coupon (2026-11-27): it is the last decision, so a Send button after
-  // it was a press for nothing. Every coupon has a banker; there is no "no banker" choice.
-  const sendCoupon = async (bankerId: number) => {
-    if (!room || !round || !session) return;
-    setBanker(bankerId);
-    await act(async () => {
-      const res = await partyApi.setPredictions(room.code, session.player_token, round.number,
-        Object.entries(coupon).map(([fixture_id, team_id]) => ({ fixture_id: Number(fixture_id), team_id })),
-        bankerId);
-      // Sent, so the server holds it now; a draft kept would only shadow it.
-      if (res.data.return_code === 'SUCCESS') localStorage.removeItem(DRAFT_KEY);
-      return res;
-    });
-    setStep('cards');
+  // Where the round is on the room's clock: the match taking predictions, or playing, or all done.
+  const pos = useRoundPosition(round?.fixtures ?? [], offsetMs, 250);
+  const current = round?.fixtures[pos.index];
+  const myPick = current ? round?.my_predictions[current.id] : undefined;
+  // This phone predicts the match on screen when it is taking predictions and this player has not.
+  const choosingHere = room?.state === 'open' && pos.phase === 'choosing' && current !== undefined && myPick === undefined;
+  const predictedName = (fixtureId: number) => {
+    const f = round?.fixtures.find((x) => x.id === fixtureId);
+    const t = round?.my_predictions[fixtureId];
+    return !f || t === undefined ? '' : t === f.home.id ? f.home.name : f.away.name;
   };
+  // The banker, once a round (§2): used already, falling on this the last match, or the switch.
+  const bankerState: { state: 'off' | 'on' | 'forced' } | { state: 'used'; on: string } =
+    round?.my_banker != null ? { state: 'used', on: predictedName(round.my_banker) }
+      : pos.index === (round?.fixtures.length ?? 0) - 1 ? { state: 'forced' }
+        : { state: bankerOn ? 'on' : 'off' };
+  // A new match, a fresh switch.
+  useEffect(() => { setBankerOn(false); }, [current?.id]);
+  const revealDone = pos.phase === 'done';
 
-  // The team this phone's banker is on, for the "Sent" line.
-  const bankerFixture = banker === null ? undefined : state?.round?.fixtures.find((f) => f.id === banker);
-  const bankerName = !bankerFixture || coupon[bankerFixture.id] === undefined
-    ? null
-    : coupon[bankerFixture.id] === bankerFixture.home.id ? bankerFixture.home.name : bankerFixture.away.name;
-  // Whether the reveal has run its course, so the host's button can wait quietly until it has.
-  const revealDone = useRevealPosition(round?.locked_at, offsetMs, round?.fixtures.length ?? 10, room?.state !== 'revealing', 500).phase === 'done';
+  // Tapping a team sends it (sent is final, §2); the last one in kicks the match off.
+  const predict = async (teamId: number) => {
+    if (!room || !session || !current) return;
+    const banker = bankerState.state === 'on' || bankerState.state === 'forced';
+    await act(() => partyApi.setPrediction(room.code, session.player_token, current.id, teamId, banker));
+  };
 
   return (
     <div className="min-h-screen bg-stock font-body text-ink">
@@ -606,8 +537,8 @@ export default function PartyPage() {
             <p className={`${EYEBROW} text-overprint`}>Hosting?</p>
             <h2 className={`${HEADING} mt-3 text-4xl`}>Start a Matchday Party</h2>
             <p className="mt-5 max-w-lg text-[17px] leading-relaxed">
-              Predict the winner of six made-up Premier League matches a round. Points go on a
-              table. Most points after the last round wins.
+              Predict the winners of made-up football matches, one at a time, six a round. Points
+              go on a table. Most points after the last round wins.
             </p>
             <p className="mt-3 max-w-lg text-[17px] leading-relaxed">
               Your players don&apos;t need an LMSLocal account and don&apos;t register: they join
@@ -796,180 +727,60 @@ export default function PartyPage() {
               </section>
             )}
 
-            {/* ------------------------------------------------------------ coupon */}
-            {/* The same cards as Matchday. A tap only changes this phone's coupon; Done sends it,
-                and the round locks once everyone's is in (or the host locks it). */}
-            {room.state === 'open' && round && (
+            {/* ------------------------------------------------------------ the round */}
+            {/* One match at a time (2026-11-30, §5): this phone's card for the match on screen until
+                it has predicted it, then the same screen as the TV - the preview and who is still to
+                predict, the match itself, the league. The host can kick off without anyone who is
+                dawdling; after the round's last match, the host's one button moves everyone on. */}
+            {(room.state === 'open' || room.state === 'revealing') && round && current && (
               <section className="mx-auto mt-6 max-w-xl">
-                {/* The host, once their own coupon is sent, sees only who is still to send and then
-                    Kick off (2026-11-27). No cards to change. Kicking off without a player who has
-                    not sent is a quiet link under their name, not the main action. */}
-                {isHost && submitted && (
-                  <div className="border border-ink bg-stock-lit p-6 text-center">
-                    <p className={EYEBROW}>Round {round.number}</p>
-                    {everyoneSent ? (
-                      <>
-                        <p className={`${HEADING} mt-2 text-3xl`}>Everyone&apos;s in</p>
-                        <button type="button" onClick={() => act(() => partyApi.lock(room.code))} disabled={busy} className={`${BTN_PRIMARY} mt-5 block w-full px-7 py-3.5 text-2xl disabled:opacity-50`}>
-                          Kick off
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="mt-2 text-[16px] text-ink-fade">Waiting for <strong className="text-ink">{stillToSend.join(', ')}</strong></p>
-                        {/* A way past a player who never sends (2026-11-27). Their name is on the
-                            TV and every phone, so the room knows who it is going without; they
-                            score nothing this round. */}
-                        <button type="button" onClick={() => act(() => partyApi.lock(room.code))} disabled={busy} className={`${LABEL} mt-5 text-ink-fade underline decoration-dotted underline-offset-4 hover:text-ink disabled:opacity-50`}>
-                          Kick off without them
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-                {/* Sent is final (2026-11-29): a player who has sent waits here; no changing, so a
-                    kick-off can never land mid-edit. */}
-                {!isHost && submitted && (
-                  <div className="border border-ink bg-stock-lit p-6 text-center">
-                    <p className={EYEBROW}>Round {round.number}</p>
-                    <p className={`${HEADING} mt-2 text-3xl`}>Sent</p>
-                    {bankerName && <p className="mt-2 text-[16px]">Banker &#9733; <strong>{bankerName}</strong></p>}
-                    <p className="mt-4 flex items-center justify-center gap-2.5 text-[16px] text-ink-fade">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-ink-fade motion-reduce:animate-none" aria-hidden="true" />
-                      <span>{stillToSend.length > 0 ? <>Waiting for <strong className="text-ink">{stillToSend.join(', ')}</strong></> : 'Waiting for the host to kick off'}</span>
-                    </p>
-                  </div>
-                )}
-                {!submitted && (<>
-                {step === 'cards' && (<>
-                <p className={EYEBROW}>Round {round.number}</p>
-                <h2 className={`${HEADING} mt-1 text-3xl`}>Your predictions</h2>
-                </>)}
-                {step === 'cards' && <p className="mb-4 mt-3 text-[15px] text-ink-fade">
-                  Tap the team you think will win.
-                </p>}
-                {step === 'cards' && (
-                <CardStrip
-                  fixtures={round.fixtures.map((f) => toStripFixture(f, coupon[f.id], banker === f.id))}
-                  editable
-                  placementKey={round.number}
-                  onTap={(index, teamKey): TapOutcome => {
-                    const fixtureId = round.fixtures[index].id;
-                    const teamId = Number(teamKey);
-                    const takingBack = coupon[fixtureId] === teamId;
-                    setCoupon((c) => {
-                      const next = { ...c };
-                      if (takingBack) delete next[fixtureId];
-                      else next[fixtureId] = teamId;
-                      return next;
-                    });
-                    // A banker on a match taken back goes with it: there is nothing left to bank.
-                    if (takingBack && banker === fixtureId) setBanker(null);
-                    // The tap that completes the coupon goes straight to the banker (2026-11-27):
-                    // stopping on a "Next" button was a press for nothing. A short pause lets the
-                    // last card's pick register on screen first.
-                    const wasComplete = round.fixtures.every((f) => coupon[f.id] !== undefined);
-                    const nowComplete = !takingBack && round.fixtures.every((f) => f.id === fixtureId || coupon[f.id] !== undefined);
-                    if (nowComplete && !wasComplete) {
-                      setAdvancing(true);
-                      setTimeout(() => { setAdvancing(false); setStep('banker'); window.scrollTo({ top: 0 }); }, 450);
-                    }
-                    return takingBack ? 'cleared' : 'chosen';
-                  }}
-                  requireAll
-                  done={advancing ? undefined : {
-                    // Every match is picked (§2), then the banker.
-                    label: 'Next: your banker',
-                    busy,
-                    onClick: () => {
-                      setStep('banker');
-                      window.scrollTo({ top: 0 });
-                    },
-                  }}
-                />
-                )}
-
-                {/* The banker: one decision, with every prediction in view. Pared down on 2026-11-27:
-                    a heading, one line of rule, the picks, Send. */}
-                {step === 'banker' && (
-                  <div>
-                    <h2 className={`${HEADING} text-3xl`}>&#9733; Pick your banker</h2>
-                    <p className="mt-1 text-[15px] text-ink-fade">Its points count double. Tap one to send.</p>
-                    <ul className="mt-4 space-y-2" role="radiogroup" aria-label="Your banker">
-                      {round.fixtures.filter((f) => coupon[f.id] !== undefined).map((f) => {
-                        const team = coupon[f.id] === f.home.id ? f.home : f.away;
-                        const chosen = banker === f.id;
-                        return (
-                          <li key={f.id}>
-                            <button
-                              type="button"
-                              role="radio"
-                              aria-checked={chosen}
-                              disabled={busy}
-                              onClick={() => sendCoupon(f.id)}
-                              className={`flex w-full items-center gap-2 border px-3 py-2.5 transition-colors ${
-                                chosen ? 'border-overprint bg-overprint text-stock-lit' : 'border-ink/25 bg-stock-lit hover:border-ink'
-                              }`}
-                            >
-                              {/* The fixture as it is played, home first, the predicted team solid and the
-                                  other faded (2026-11-29): home and away seen, not read. */}
-                              {[f.home, f.away].map((t, i) => (
-                                <span key={t.id} className={`flex min-w-0 flex-1 items-center gap-2 ${i === 0 ? 'justify-end' : ''}`}>
-                                  {i === 1 && <span className={`shrink-0 text-[13px] ${chosen ? 'text-stock-lit/70' : 'text-ink-fade'}`}>v</span>}
-                                  <span className={`truncate font-display text-xl uppercase ${
-                                    t.id === team.id ? '' : chosen ? 'text-stock-lit/45' : 'text-ink/30'
-                                  } ${i === 0 ? 'text-right' : ''}`}>{t.name}</span>
-                                </span>
-                              ))}
-                              <span className={`w-9 shrink-0 text-right text-[13px] ${chosen ? '' : 'text-transparent'}`} aria-hidden={!chosen}>&#9733;&times;2</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <button type="button" onClick={() => setStep('cards')} className={`${LABEL} mt-4 block w-full text-center text-ink-fade hover:text-ink`}>
-                      &larr; Change picks
-                    </button>
-                  </div>
-                )}
-                </>)}
-              </section>
-            )}
-
-            {/* ------------------------------------------------------------ reveal */}
-            {/* On the phone, one match at a time: this player's team in it, the score, their running
-                total (§6). The room watches the match itself on the TV (/mdparty/tv). The host's
-                button moves every screen on once every result is in; there is no skip. */}
-            {room.state === 'revealing' && round && round.locked && (
-              <section className="mx-auto mt-6 max-w-xl">
-                <p className={EYEBROW}>Round {round.number}</p>
-                <div className="mt-4">
+                {choosingHere ? (
+                  <PickCard
+                    home={current.home}
+                    away={current.away}
+                    label={`Round ${round.number} · Match ${pos.index + 1} of ${round.fixtures.length}`}
+                    busy={busy}
+                    banker={bankerState}
+                    onBanker={() => setBankerOn((on) => !on)}
+                    onPick={predict}
+                  />
+                ) : (
                   <TvReveal
                     key={round.number}
                     fixtures={round.fixtures}
                     crowd={round.crowd}
                     players={state?.players ?? []}
                     table={state?.players_table ?? []}
-                    lockedAt={round.locked_at}
                     offsetMs={offsetMs}
+                    roundNumber={round.number}
+                    waitingFor={stillToSend}
+                    mine={myPick === undefined ? null : { teamName: predictedName(current.id), banker: round.my_banker === current.id }}
                     onPhone
                   />
-                </div>
-                {/* Once the results are in, the league is here too - nobody has to be watching the TV -
-                    and the host's one button starts the next round, or shows the champion after the
-                    last. No tables step in between (2026-11-25): it was a press for nothing. */}
-                {/* No skip during the reveal (2026-11-27): every round plays through. */}
-                {isHost ? (
-                  revealDone ? (
-                    <button type="button" onClick={() => act(() => lastRound ? partyApi.showTable(room.code) : partyApi.nextRound(room.code))} disabled={busy} className={`${BTN_PRIMARY} mt-8 block w-full px-7 py-3.5 text-2xl disabled:opacity-50`}>
-                      {lastRound ? 'Show the champion' : 'Next round'}
+                )}
+                {/* Kick off without a player who never predicts (2026-11-27): their name is on every
+                    screen, so the room knows who it is going without; they score nothing on it. */}
+                {isHost && room.state === 'open' && pos.phase === 'choosing' && myPick !== undefined && (
+                  stillToSend.length > 0 ? (
+                    <button type="button" onClick={() => act(() => partyApi.kickOff(room.code))} disabled={busy} className={`${LABEL} mt-5 block w-full text-center text-ink-fade underline decoration-dotted underline-offset-4 hover:text-ink disabled:opacity-50`}>
+                      Kick off without them
                     </button>
-                  ) : null
-                ) : revealDone ? (
+                  ) : (
+                    <button type="button" onClick={() => act(() => partyApi.kickOff(room.code))} disabled={busy} className={`${BTN_PRIMARY} mt-5 block w-full px-7 py-3.5 text-2xl disabled:opacity-50`}>
+                      Kick off
+                    </button>
+                  )
+                )}
+                {/* No skip during a match (2026-11-27): every match plays through. */}
+                {room.state === 'revealing' && revealDone && (isHost ? (
+                  <button type="button" onClick={() => act(() => lastRound ? partyApi.showTable(room.code) : partyApi.nextRound(room.code))} disabled={busy} className={`${BTN_PRIMARY} mt-8 block w-full px-7 py-3.5 text-2xl disabled:opacity-50`}>
+                    {lastRound ? 'Show the champion' : 'Next round'}
+                  </button>
+                ) : (
                   <p className="mt-8 text-center text-[16px] text-ink-fade">
                     {lastRound ? 'Waiting for the host to show the champion.' : 'Waiting for the host to start the next round.'}
                   </p>
-                ) : null}
+                ))}
               </section>
             )}
 
