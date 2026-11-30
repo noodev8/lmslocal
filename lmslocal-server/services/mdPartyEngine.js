@@ -30,8 +30,9 @@ THE MATCH, AS A PAPER GAME (§4.2):
 
   Tuned 2026-11-30 with the twelve (scratch simulation, 20,000 three-round games): about 2.0 goals a
   match, home 42% / draw 28% / away 30%, the stronger side (attack + defence, home counted) wins 51%
-  and loses 21%, much as the real-club engine did (49% / 22%). Against five computer players a coin
-  wins 17% of games, always going with more dots 23%, always going with the better form 31%.
+  and loses 21%, much as the real-club engine did (49% / 22%). Against five computer players, with the
+  scoring of docs/matchday-party.md §2, a coin wins 12% of games, always going with more dots 36%,
+  always going with the better form 36%.
 
 WARM-UP (§4.3): when a game starts, five rounds are played among its teams before round 1, which
 nobody predicts or watches. They give every team a last five on the very first card, and form starts

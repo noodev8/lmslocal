@@ -85,8 +85,6 @@ export default function PartyPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rounds, setRounds] = useState(2);
-  // The banker switch on the card of the match on screen (§2): once a round, set before the tap.
-  const [bankerOn, setBankerOn] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinName, setJoinName] = useState('');
@@ -402,19 +400,17 @@ export default function PartyPage() {
     const t = round?.my_predictions[fixtureId];
     return !f || t === undefined ? '' : t === f.home.id ? f.home.name : f.away.name;
   };
-  // The banker, once a round (§2): used already, falling on this the last match, or the switch.
-  const bankerState: { state: 'off' | 'on' | 'forced' } | { state: 'used'; on: string } =
+  // The banker, once a round (§2): used already, on this the last match because it is unused, or
+  // still to play - a star beside each team on the card.
+  const bankerState: { state: 'open' | 'forced' } | { state: 'used'; on: string } =
     round?.my_banker != null ? { state: 'used', on: predictedName(round.my_banker) }
       : pos.index === (round?.fixtures.length ?? 0) - 1 ? { state: 'forced' }
-        : { state: bankerOn ? 'on' : 'off' };
-  // A new match, a fresh switch.
-  useEffect(() => { setBankerOn(false); }, [current?.id]);
+        : { state: 'open' };
   const revealDone = pos.phase === 'done';
 
-  // Tapping a team sends it (sent is final, §2); the last one in kicks the match off.
-  const predict = async (teamId: number) => {
+  // A tap on a team, or on its star, sends it (sent is final, §2); the last one in kicks the match off.
+  const predict = async (teamId: number, banker: boolean) => {
     if (!room || !session || !current) return;
-    const banker = bankerState.state === 'on' || bankerState.state === 'forced';
     await act(() => partyApi.setPrediction(room.code, session.player_token, current.id, teamId, banker));
   };
 
@@ -741,7 +737,6 @@ export default function PartyPage() {
                     label={`Round ${round.number} · Match ${pos.index + 1} of ${round.fixtures.length}`}
                     busy={busy}
                     banker={bankerState}
-                    onBanker={() => setBankerOn((on) => !on)}
                     onPick={predict}
                   />
                 ) : (

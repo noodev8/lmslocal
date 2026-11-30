@@ -12,7 +12,7 @@
   - MatchPreview: both teams of the match on screen, read-only - the TV while the room predicts, and
     a phone once its prediction is in.
   - PickCard: the phone's card for predicting the match on screen. Tapping a team sends it (sent is
-    final, §2). The banker is a switch set before the tap, once a round; on the round's last match an
+    final, §2); tapping the star beside it sends it as the round's banker. On the round's last match an
     unused banker is on it already.
 
   Words follow docs/matchday.md §2: "predict", never "pick", "back" or any betting word.
@@ -35,21 +35,33 @@ function Dots({ n, size }: { n: number; size: Size }) {
   );
 }
 
+/*
+  The last five, oldest on the left and the latest on the right, as time reads (2026-11-30: which end
+  was the latest could not be told). The latest is a size up and at full strength; the older ones fade
+  with age, so the most recent result stands out without a word.
+*/
+const FADE = [1, 0.75, 0.6, 0.45, 0.35];
+
 export function FormChips({ form, size = 'phone' }: { form: ('W' | 'D' | 'L')[]; size?: Size }) {
   const chip = size === 'tv' ? 'h-[2vw] w-[2vw] max-h-9 max-w-9 text-[clamp(0.7rem,1.1vw,1.1rem)]' : 'h-5 w-5 text-[11px]';
+  const latestChip = size === 'tv' ? 'h-[2.5vw] w-[2.5vw] max-h-11 max-w-11 text-[clamp(0.85rem,1.4vw,1.35rem)]' : 'h-6 w-6 text-[13px]';
   if (form.length === 0) return <span className="text-[13px] text-ink-fade">No games yet</span>;
   return (
-    <span className="flex gap-0.5" aria-label={`Last five: ${form.join(' ')}`}>
-      {form.map((f, i) => (
-        <span
-          key={i}
-          className={`inline-flex ${chip} items-center justify-center font-data ${
-            f === 'W' ? 'bg-moss text-stock-lit' : f === 'L' ? 'border border-overprint text-overprint' : 'border border-ink/40 text-ink-fade'
-          }`}
-        >
-          {f}
-        </span>
-      ))}
+    <span className="flex items-end gap-0.5" aria-label={`Last five, latest last: ${form.join(' ')}`}>
+      {form.map((f, i) => {
+        const age = form.length - 1 - i;
+        return (
+          <span
+            key={i}
+            style={{ opacity: FADE[age] ?? FADE[FADE.length - 1] }}
+            className={`inline-flex ${age === 0 ? latestChip : chip} items-center justify-center font-data ${
+              f === 'W' ? 'bg-moss text-stock-lit' : f === 'L' ? 'border border-overprint text-overprint' : 'border border-ink/40 text-ink-fade'
+            }`}
+          >
+            {f}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -110,49 +122,58 @@ export function MatchPreview({
 }
 
 /**
- * The phone's card for the match on screen. `banker`: 'off' / 'on' for the switch, 'forced' when an
- * unused banker falls on this, the round's last match, or 'used' with the team it went on.
+ * The phone's card for the match on screen. Each team is two buttons side by side: the team, and its
+ * star. Tap the team to predict it; tap its star to predict it as this round's banker. One tap either
+ * way (2026-11-30: a separate banker switch left players unsure whether it came before or after the
+ * team, and they learnt by losing it). `banker`: 'open' while unused, 'forced' on the round's last
+ * match when unused - both stars already lit, either tap banks it - or 'used', the stars gone and the
+ * team it went on shown small.
  */
 export function PickCard({
-  home, away, label, busy, banker, onBanker, onPick,
+  home, away, label, busy, banker, onPick,
 }: {
   home: PartyTeamView; away: PartyTeamView; label: string; busy: boolean;
-  banker: { state: 'off' | 'on' | 'forced' } | { state: 'used'; on: string };
-  onBanker: () => void;
-  onPick: (teamId: number) => void;
+  banker: { state: 'open' | 'forced' } | { state: 'used'; on: string };
+  onPick: (teamId: number, banker: boolean) => void;
 }) {
-  const button = 'block w-full border border-ink/30 bg-stock-lit p-4 transition-colors hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60';
+  const forced = banker.state === 'forced';
+  const row = (team: PartyTeamView, isHome: boolean) => (
+    <div className={`flex bg-stock-lit ${forced ? 'border-2 border-overprint' : 'border border-ink/30'}`}>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onPick(team.id, forced)}
+        aria-label={forced ? `${team.name} to win, as your banker` : `${team.name} to win`}
+        className="block min-w-0 flex-1 p-4 transition-colors hover:bg-stock focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60"
+      >
+        <TeamFace team={team} home={isHome} />
+      </button>
+      {banker.state !== 'used' && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onPick(team.id, true)}
+          aria-label={`${team.name} to win, as your banker: double points`}
+          className={`flex w-16 shrink-0 items-center justify-center text-4xl leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60 ${
+            forced ? 'bg-overprint text-stock-lit' : 'border-l border-ink/20 text-overprint hover:bg-overprint hover:text-stock-lit'
+          }`}
+        >
+          {forced ? '★' : '☆'}
+        </button>
+      )}
+    </div>
+  );
   return (
     <section>
-      <p className={EYEBROW}>{label}</p>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className={EYEBROW}>{label}</p>
+        {banker.state === 'used' && <span className="truncate text-[13px] text-ink-fade">&#9733; {banker.on}</span>}
+      </div>
       <h2 className={`${HEADING} mt-1 text-3xl`}>Who wins?</h2>
       <div className="mt-4 space-y-2">
-        <button type="button" disabled={busy} onClick={() => onPick(home.id)} className={button} aria-label={`${home.name} to win`}>
-          <TeamFace team={home} home />
-        </button>
+        {row(home, true)}
         <p className={`${LABEL} text-center text-ink-fade`}>v</p>
-        <button type="button" disabled={busy} onClick={() => onPick(away.id)} className={button} aria-label={`${away.name} to win`}>
-          <TeamFace team={away} home={false} />
-        </button>
-      </div>
-      <div className="mt-4">
-        {banker.state === 'used' ? (
-          <p className="text-center text-[14px] text-ink-fade">&#9733; Banker used this round, on {banker.on}</p>
-        ) : banker.state === 'forced' ? (
-          <p className="border-2 border-overprint px-3 py-2.5 text-center font-display text-lg uppercase text-overprint">&#9733; Your banker is on this match</p>
-        ) : (
-          <button
-            type="button"
-            onClick={onBanker}
-            aria-pressed={banker.state === 'on'}
-            className={`block w-full border-2 px-3 py-2.5 text-center font-display text-lg uppercase transition-colors ${
-              banker.state === 'on' ? 'border-overprint bg-overprint text-stock-lit' : 'border-ink/25 text-ink-fade hover:border-ink hover:text-ink'
-            }`}
-          >
-            {banker.state === 'on' ? '★ Banker on · double points' : '☆ Banker on this match?'}
-          </button>
-        )}
-        {banker.state === 'off' && <p className="mt-1.5 text-center text-[13px] text-ink-fade">Once a round. Not used, it goes on the last match.</p>}
+        {row(away, false)}
       </div>
     </section>
   );

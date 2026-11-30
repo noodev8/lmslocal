@@ -26,8 +26,9 @@ SINCE 2026-11-25, A GAME OF SIX (§2):
     player plays like a person and is marked as a computer on every screen (2026-11-29; it was
     unmarked from 2026-11-25).
   - Every player must pick a winner in every match: no blanks.
-  - YOUR TEAM WINS: you score the number of players who picked the OTHER team. Back City with four
-    others and City win: 1. Back Hull on your own and Hull win: 5. Bravery pays by itself.
+  - YOUR TEAM WINS: 3 points, plus 1 for every player who picked the OTHER team (2026-11-30; it was
+    the 1-per-player part alone, so a correct prediction the whole room shared scored nothing, which
+    felt wrong). With four others: 4. On your own: 8. All six: 3. Bravery still pays.
   - A DRAW: 1 point to the side fewer players picked; nothing to the larger side or to an even split.
   - YOUR TEAM LOSES: 0.
   - THE BANKER, once a round: doubles what its pick scores. No penalty. Since 2026-11-30 it is
@@ -369,6 +370,9 @@ async function kickOffMatch(db, room, fixture) {
   }
 }
 
+// What a correct prediction scores before the bonus for the players who went the other way (§2).
+const WIN_POINTS = 3;
+
 /**
  * Points for one prediction on a played fixture (§2). `homeCount` / `awayCount` are how many players
  * in the room picked each side; `banker` doubles.
@@ -378,7 +382,7 @@ function pointsFor(prediction, { banker = false, homeCount = 0, awayCount = 0 } 
   const mine = team === home ? homeCount : awayCount;
   const theirs = team === home ? awayCount : homeCount;
   let points = 0;
-  if (hg !== ag && team === (hg > ag ? home : away)) points = theirs;       // won: one per player on the other side
+  if (hg !== ag && team === (hg > ag ? home : away)) points = WIN_POINTS + theirs; // won: 3, plus one per player on the other side
   else if (hg === ag && mine < theirs) points = 1;                          // drew, in the smaller group
   return banker ? points * 2 : points;
 }

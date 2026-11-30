@@ -129,7 +129,7 @@ export function scoreAt(fixture: PartyFixture, minute: number): { home: number; 
   THE SCORING, mirrored from the server (lmslocal-server/services/mdParty.js pointsFor), which is the
   rule; the two must agree or the live league would disagree with the table it settles into.
   A game of six, every match picked (2026-11-25):
-    - your team wins: one point per player who picked the other team;
+    - your team wins: 3 points, plus one per player who picked the other team (2026-11-30);
     - a draw: 1 point to the side fewer players picked, nothing to the larger side or an even split;
     - your team loses: 0;
     - a banker doubles it.
@@ -146,7 +146,7 @@ export function provisionalPoints(
   const mine = predicted === fixture.home.id ? homeCount : awayCount;
   const theirs = predicted === fixture.home.id ? awayCount : homeCount;
   let points = 0;
-  if (score.home !== score.away && predicted === (score.home > score.away ? fixture.home.id : fixture.away.id)) points = theirs;
+  if (score.home !== score.away && predicted === (score.home > score.away ? fixture.home.id : fixture.away.id)) points = 3 + theirs;
   else if (score.home === score.away && mine < theirs) points = 1;
   return banker ? points * 2 : points;
 }
