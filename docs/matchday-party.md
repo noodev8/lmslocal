@@ -50,7 +50,7 @@ free and the host needs an account *(decided)*, which is how it pays its way.
 | What a player does | For the match on screen, predicts the **home team or the away team to win** *(decided: winners only)*. A draw cannot be predicted, as in Matchday. Tapping a team sends it |
 | Players | **Always six seats** *(2026-11-25)*. A person takes a seat. **Every seat still empty when the host presses Start becomes a computer player, and not before** *(2026-11-29; they used to be seated when the room was created, so the lobby showed six names and the host could not tell who had joined)*. A computer player has an ordinary name, plays like anyone, and is **marked as a computer on every screen** *(2026-11-29)*. The room is full when six people are in. Computer players predict all six as each round opens (nobody sees them until each match kicks off), leaning to the side with more dots with enough chance to disagree. **Each reads form its own way** *(2026-11-30)*: not at all, half, or fully, fixed by its seat, so the crowd mixes "goes by the dots" and "goes by the form"; computers that all ignored form were too easy to beat by following it. Most bank the match they feel surest of |
 | Picking | **A winner in every match**: no blanks *(2026-11-25)* |
-| Scoring | *(2026-11-30)* **Your team wins: 3 points, plus 1 for each player who picked the other team.** With four others: 4. On your own: 8. All six on one team and it wins: 3 each. *(From 2026-11-25 it was the 1-per-player part alone, replacing 3 / 1 / 0 and its bonuses: a correct prediction the whole room shared scored nothing, which felt wrong, and 3 a win is how football counts.)* **A draw: 1 point to the side fewer players picked**, nothing to the larger side or an even split. **A loss: 0.** Bravery pays by itself, so there are no brave-few bonuses |
+| Scoring | *(2026-11-30)* **Football's own: your team wins 3, a draw 1 (whichever side you predicted), a loss 0.** The banker doubles it. Worked out on the server only (`pointsFor`); the screens are sent each match's points. *(Replaced the same day: 3 + 1 per player on the other side, and from 2026-11-25 the 1 per player alone with a draw point for the smaller side. Paying bravery made sense while nothing else told the predictions apart; now the form does, and a whole room right together scored nothing, which felt wrong.)* |
 | The banker | Once a round, **required** *(2026-11-27)*: **doubles what its prediction scores.** No penalty *(2026-11-25; it was +6 / −3)*. **A star beside each team on the match's card: tap the team to predict it, tap its star to predict it as the banker** *(2026-11-30)*. One tap either way: a banker switch set before tapping the team left players unsure of the order, and before that it was a screen of its own after the six cards. The later matches are not shown in advance, so it is "this one, or wait?". Not used by the round's last match, it is on that one already. The TV gives it a tag of its own on its team's row, solid red while the team is not winning |
 | ~~The brave few, on their own, the crowd~~ | *(Tried on 2026-11-25 and replaced the same day by the scoring above, which rewards the smaller side without them.)* |
 | Length | **2, 3 or 4 rounds**, chosen by the host at setup *(2026-11-27, with shorter rounds; was 1, 2 or 3 from 2026-11-25, and 4, 6 or 8 before that)* |
@@ -145,11 +145,12 @@ The common scorelines are 1–0, 1–1, 2–0 and 2–1.
 - Each team plays once a round, so its form is the same for every match of the round.
 
 Why it works, simulated (20,000 three-round games, one player against five computer players, a fair
-share 17%, with the scoring of §2): flipping a coin wins 12%, always going with more dots 36%, always
-going with the better form 36%, weighing everything perfectly 42%. Both kinds of reading pay, and a
-child tapping at random still wins about one game in eight. (Paying only the 1 per player on the other
-side, the scoring until 2026-11-30: coin 16%, dots 23%, form 31%, perfect 34%. Plain 3 a win, 1 a draw:
-coin 8%, dots 50%, form 42%, perfect 57%, and going against the room never pays more.) A short game still allows a story: the strongest team finishes in the bottom half 20% of
+share 17%, with the scoring of §2): flipping a coin wins 8%, always going with more dots 50%, always
+going with the better form 42%, weighing everything perfectly 57%. Reading the card is the game: it counts
+for more under this scoring than under any other tried. The cost, chosen knowingly: going against the
+room never pays more than going with it, and when everyone agrees on a match nobody moves, so the
+league separates on the matches people read differently, and on the banker. (Paying 1 per player on
+the other side, until 2026-11-30: coin 16%, dots 23%, form 31%, perfect 34%.) A short game still allows a story: the strongest team finishes in the bottom half 20% of
 two-round games, 15% of three, 13% of four.
 
 ### 4.4 Goal times
@@ -258,9 +259,11 @@ fills in the one that applies as it stands. All of it comes from the scoring rul
 the thing that got lost, so the TV shows the league beside the match: at each full time the points go
 on, names slide up or down, and arrows show who rose or fell. The phones show the same league
 *(2026-11-27; they had one line of their own, "You're 2nd ▲1 · +7 this round")*. It is worked out the same way on every screen (`liveStandings`):
-points from earlier rounds plus the matches revealed so far.
+points from earlier rounds plus the matches revealed so far, **each match's points as the server sent
+them** *(2026-11-30: the screens kept a copy of the scoring, and a website deployed without its server
+added one rule's points to the other's total)*.
 
-**It moved on every goal, too** *(2026-11-25; switched off the same day, `LEAGUE_MOVES_ON_GOALS`: with the stakes on screen the league settling once, at full time, is the better moment. The logic is kept)*. During a match the league is ordered as it stands, the
+**It moved on every goal, too** *(2026-11-25; switched off the same day, and the code removed on 2026-11-30: what a match would pay if it ended now is scoring, which only the server does)*. During a match the league is ordered as it stands, the
 match being played included, and **the numbers shown are those same figures**: a total of 51 with a
 small faded "live +3" beside it, never "48 +3". Showing the banked figure with the live part apart
 put a player on 48 above one on 50, which read as the wrong order. At full time the tag goes and the

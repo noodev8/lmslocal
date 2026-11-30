@@ -836,7 +836,7 @@ export interface PartyState {
     /** This player's banker this round (a fixture id), or null. */
     my_banker: number | null;
     /** Who predicted each side and whose banker it is, for each match that has kicked off. */
-    crowd: { fixture_id: number; home: number[]; away: number[]; bankers: number[] }[] | null;
+    crowd: { fixture_id: number; home: number[]; away: number[]; bankers: number[]; points: Record<string, number> }[] | null;
   } | null;
   players_table?: PartyPlayersRow[];
   teams_table?: PartyTeamsRow[];

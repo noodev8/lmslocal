@@ -24,7 +24,7 @@ import { MatchPreview } from './TeamCard';
 import { PlayerName } from './Seats';
 import type { PartyFixture, PartyPlayersRow } from '@/lib/api';
 import {
-  LEAGUE_MOVES_ON_GOALS, goalMoment, liveStandings, scoreAt, useRoundPosition, useTeleprinterSound, type Crowd,
+  goalMoment, liveStandings, scoreAt, useRoundPosition, useTeleprinterSound, type Crowd,
 } from '@/lib/mdpartyReveal';
 
 const SOUND_KEY = 'mdparty_sound';
@@ -82,9 +82,8 @@ export default function TvReveal({
     heard.current.goals = goalsSoFar.length;
   });
 
-  // During a match the league could move on every goal; it settles at full time (lib/mdpartyReveal.ts).
-  const inPlay = LEAGUE_MOVES_ON_GOALS && (pos.phase === 'play' || pos.phase === 'halftime');
-  const standings = liveStandings(table, fixtures, crowd, pos.revealed, inPlay && match ? { index: pos.index, score } : null);
+  // The league settles at each full time, with the points the server sent (lib/mdpartyReveal.ts).
+  const standings = liveStandings(table, fixtures, crowd, pos.revealed);
   // Arrows show for the match just finished, until the next one kicks off.
   const showMoves = ['result', 'choosing', 'countdown', 'intro', 'done'].includes(pos.phase);
 
@@ -138,7 +137,7 @@ export default function TvReveal({
       <div className={allIn ? 'mx-auto w-full max-w-4xl' : ''}>
         {allIn && <p className={`mb-6 font-display ${S.allIn} uppercase leading-none`}>All the results are in</p>}
         <div className={`flex items-baseline gap-4 ${LABEL} text-ink-fade`}>
-          <span className="flex-1">The league{inPlay && standings.some((r) => r.live !== 0) ? ' · as it stands' : ''}</span>
+          <span className="flex-1">The league</span>
           <span className={`w-[4.5ch] text-right font-data ${S.small} normal-case tracking-normal`}><span className={LABEL}>Round</span></span>
           <span className={`w-[3.5ch] text-right font-data ${S.big} normal-case tracking-normal`}><span className={LABEL}>Total</span></span>
         </div>
@@ -162,10 +161,10 @@ export default function TvReveal({
               {/* The round figure is always the lesser one: smaller, and in moss green, so it never
                   competes with the total that decides the league (2026-11-25). */}
               <span className={`w-[4.5ch] shrink-0 text-right font-data ${S.small} tabular-nums text-moss`}>
-                {r.round_points + r.live < 0 ? `−${-(r.round_points + r.live)}` : `+${r.round_points + r.live}`}
+                {r.round_points < 0 ? `−${-r.round_points}` : `+${r.round_points}`}
               </span>
               <span className={`flex w-[3.5ch] shrink-0 flex-col items-end font-data ${S.big} leading-none`}>
-                <span className="tabular-nums">{r.points + r.live}</span>
+                <span className="tabular-nums">{r.points}</span>
               </span>
             </li>
           ))}

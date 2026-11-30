@@ -14,7 +14,7 @@
 import type { PartyFixture } from '@/lib/api';
 import { PlayerName } from './Seats';
 import Shirt from './Shirt';
-import { provisionalPoints, type Crowd, type RevealPosition } from '@/lib/mdpartyReveal';
+import type { Crowd, RevealPosition } from '@/lib/mdpartyReveal';
 
 export default function MatchBoard({
   match,
@@ -83,10 +83,9 @@ export default function MatchBoard({
                   const winning = pos.phase !== 'intro' && row.goals > other;
                   const settled = pos.phase === 'result';
                   const word = bankerNames.length > 1 ? 'Bankers' : 'Banker';
-                  const paid = settled && match.result && here
-                    ? provisionalPoints(match, row.team.id, { home: match.result.home_goals, away: match.result.away_goals },
-                      { banker: true, homeCount: here.home.length, awayCount: here.away.length })
-                    : 0;
+                  // What the banker paid, as the server scored it (crowd.points): the screens never score.
+                  const bankerOnRow = who.find((id) => bankers.has(id));
+                  const paid = settled && bankerOnRow !== undefined ? here?.points?.[bankerOnRow] ?? 0 : 0;
                   const text = !settled
                     ? `${word} · ${bankerNames.join(', ')}`
                     : paid > 0 ? `${word} · ${bankerNames.join(', ')} +${paid}` : `${word} · ${bankerNames.join(', ')} · nothing`;

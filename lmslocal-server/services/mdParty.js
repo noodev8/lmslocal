@@ -16,25 +16,20 @@ WHO IS WHO (§3, §7):
     hash. It opens nothing outside the room.
   - The TV reads the room's state by its code alone and can do nothing else.
 
-THE SCORING RULE for a party lives here and nowhere else (mirrored for the reveal in
-lmslocal-web/src/lib/mdpartyReveal.ts, which must agree). Kept apart from services/matchdayScoring.js
-so changing one game's scoring can never change the other's by accident (§1).
+THE SCORING RULE for a party lives here and nowhere else (pointsFor). The screens are sent each
+match's points and never work them out (2026-11-30). Kept apart from services/matchdayScoring.js so
+changing one game's scoring can never change the other's by accident (§1).
 
-SINCE 2026-11-25, A GAME OF SIX (§2):
+A GAME OF SIX (§2, since 2026-11-25):
   - Every game has six players. A human takes a seat; any seat no human has taken when the host
     starts becomes a computer player (2026-11-29: until then the lobby shows it empty). A computer
-    player plays like a person and is marked as a computer on every screen (2026-11-29; it was
-    unmarked from 2026-11-25).
-  - Every player must pick a winner in every match: no blanks.
-  - YOUR TEAM WINS: 3 points, plus 1 for every player who picked the OTHER team (2026-11-30; it was
-    the 1-per-player part alone, so a correct prediction the whole room shared scored nothing, which
-    felt wrong). With four others: 4. On your own: 8. All six: 3. Bravery still pays.
-  - A DRAW: 1 point to the side fewer players picked; nothing to the larger side or to an even split.
-  - YOUR TEAM LOSES: 0.
-  - THE BANKER, once a round: doubles what its pick scores. No penalty. Since 2026-11-30 it is
-    switched on on the match itself as it is predicted, and goes on the round's last match by itself
-    if it has not been used (mdparty_prediction.is_banker).
-Replaced (same day): the flat 3 / 1 / 0, the brave-few and on-their-own bonuses, the banker's -3.
+    player plays like a person and is marked as a computer on every screen (2026-11-29).
+  - Every player must predict a winner in every match: no blanks.
+  - SCORING (2026-11-30): football's own. Your team wins: 3. A draw: 1. It loses: 0. pointsFor
+    records what it replaced and why.
+  - THE BANKER, once a round: doubles what its prediction scores. No penalty. It is chosen on the
+    match itself as it is predicted (the star beside the team), and goes on the round's last match
+    by itself if it has not been used (mdparty_prediction.is_banker).
 
 ONE MATCH AT A TIME (2026-11-30, §5): a round's six fixtures are drawn when it opens, then shown and
 played one by one. A match takes predictions once the one before it has finished on screen, and
@@ -370,20 +365,20 @@ async function kickOffMatch(db, room, fixture) {
   }
 }
 
-// What a correct prediction scores before the bonus for the players who went the other way (§2).
-const WIN_POINTS = 3;
-
 /**
- * Points for one prediction on a played fixture (§2). `homeCount` / `awayCount` are how many players
- * in the room picked each side; `banker` doubles.
+ * Points for one prediction on a played fixture (§2, 2026-11-30): football's own. The predicted team
+ * wins: 3. A draw: 1, whichever side was predicted. It loses: 0. The banker doubles it.
+ *
+ * Worked out HERE AND NOWHERE ELSE. The screens are sent each match's points (crowdFor) and never
+ * score a match themselves: when they kept a copy of the rule, a website deployed without its server
+ * scored one way on top of a total scored the other, and the league jumped (2026-11-30).
+ * Replaced: 3 + 1 per player on the other side (2026-11-30), and 1 per player on the other side
+ * with a draw point for the smaller side (2026-11-25). Bravery paid while nothing else told the
+ * predictions apart; now the form on the card does (§4.3).
  */
-function pointsFor(prediction, { banker = false, homeCount = 0, awayCount = 0 } = {}) {
+function pointsFor(prediction, { banker = false } = {}) {
   const { team_id: team, home_team_id: home, away_team_id: away, home_goals: hg, away_goals: ag } = prediction;
-  const mine = team === home ? homeCount : awayCount;
-  const theirs = team === home ? awayCount : homeCount;
-  let points = 0;
-  if (hg !== ag && team === (hg > ag ? home : away)) points = WIN_POINTS + theirs; // won: 3, plus one per player on the other side
-  else if (hg === ag && mine < theirs) points = 1;                          // drew, in the smaller group
+  const points = hg === ag ? 1 : team === (hg > ag ? home : away) ? 3 : 0;
   return banker ? points * 2 : points;
 }
 
@@ -395,22 +390,10 @@ function playersTable(players, predictions, currentRound, bankers = new Set()) {
   const rows = new Map(players.map((p) => [p.id, {
     player_id: p.id, name: p.display_name, points: 0, wins: 0, predictions_made: 0, round_points: 0
   }]));
-  // How many players picked each side of each fixture, among the players still in the room.
-  const sides = new Map();
-  for (const pr of predictions) {
-    if (!rows.has(pr.player_id)) continue;
-    if (!sides.has(pr.fixture_id)) sides.set(pr.fixture_id, { home: [], away: [] });
-    sides.get(pr.fixture_id)[pr.team_id === pr.home_team_id ? 'home' : 'away'].push(pr.player_id);
-  }
   for (const pr of predictions) {
     const row = rows.get(pr.player_id);
     if (!row || pr.home_goals === null) continue;
-    const fixtureSides = sides.get(pr.fixture_id);
-    const pts = pointsFor(pr, {
-      banker: bankers.has(`${pr.player_id}:${pr.fixture_id}`),
-      homeCount: fixtureSides.home.length,
-      awayCount: fixtureSides.away.length
-    });
+    const pts = pointsFor(pr, { banker: bankers.has(`${pr.player_id}:${pr.fixture_id}`) });
     row.points += pts;
     row.predictions_made += 1;
     const won = pr.home_goals !== pr.away_goals
@@ -461,19 +444,27 @@ function formByTeam(results) {
   return form;
 }
 
-/** Per fixture, the ids of the players still in the room who predicted each side. */
+/**
+ * Per fixture that has kicked off: the players still in the room who predicted each side, whose
+ * banker it is, and what each of them scores on it - the screens show these points and never work
+ * them out (pointsFor). The result is already in the payload by then, so the points give nothing away.
+ */
 function crowdFor(fixtures, predictions, players, bankers) {
   const inRoom = new Set(players.map((p) => p.id));
   return fixtures.map((f) => {
     const onFixture = predictions.filter((pr) => pr.fixture_id === f.id && inRoom.has(pr.player_id));
-    const crowd = {
+    const points = {};
+    for (const pr of onFixture) {
+      if (pr.home_goals !== null) points[pr.player_id] = pointsFor(pr, { banker: bankers.has(`${pr.player_id}:${f.id}`) });
+    }
+    return {
       fixture_id: f.id,
       home: onFixture.filter((pr) => pr.team_id === f.home_team_id).map((pr) => pr.player_id),
       away: onFixture.filter((pr) => pr.team_id === f.away_team_id).map((pr) => pr.player_id),
       // Whose banker this match is.
-      bankers: onFixture.filter((pr) => bankers.has(`${pr.player_id}:${f.id}`)).map((pr) => pr.player_id)
+      bankers: onFixture.filter((pr) => bankers.has(`${pr.player_id}:${f.id}`)).map((pr) => pr.player_id),
+      points
     };
-    return crowd;
   });
 }
 

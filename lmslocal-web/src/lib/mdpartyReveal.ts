@@ -126,130 +126,67 @@ export function scoreAt(fixture: PartyFixture, minute: number): { home: number; 
 }
 
 /*
-  THE SCORING, mirrored from the server (lmslocal-server/services/mdParty.js pointsFor), which is the
-  rule; the two must agree or the live league would disagree with the table it settles into.
-  A game of six, every match picked (2026-11-25):
-    - your team wins: 3 points, plus one per player who picked the other team (2026-11-30);
-    - a draw: 1 point to the side fewer players picked, nothing to the larger side or an even split;
-    - your team loses: 0;
-    - a banker doubles it.
+  NO SCORING HERE (2026-11-30). Each match's points come from the server with who predicted it
+  (crowd.points, worked out by pointsFor in lmslocal-server/services/mdParty.js, the one rule). The
+  screens used to keep a copy of the rule; a website deployed without its server then scored the
+  match on screen one way on top of a total scored the other, and the league jumped about.
+  For the same reason the league no longer moves on every goal (switched off since 2026-11-25): what a
+  match would pay if it ended now is scoring, and only the server scores.
 */
-export type PointsOptions = { banker?: boolean; homeCount: number; awayCount: number };
-
-/** Points a prediction would score if the match ended at this score. */
-export function provisionalPoints(
-  fixture: PartyFixture,
-  predicted: number,
-  score: { home: number; away: number },
-  { banker = false, homeCount, awayCount }: PointsOptions
-): number {
-  const mine = predicted === fixture.home.id ? homeCount : awayCount;
-  const theirs = predicted === fixture.home.id ? awayCount : homeCount;
-  let points = 0;
-  if (score.home !== score.away && predicted === (score.home > score.away ? fixture.home.id : fixture.away.id)) points = 3 + theirs;
-  else if (score.home === score.away && mine < theirs) points = 1;
-  return banker ? points * 2 : points;
-}
-
-
-/*
-  Does the league move on every goal, or only at full time? OFF since 2026-11-25: with the stakes on
-  screen everyone already knows what a goal means for them, and the league settling once, at full time,
-  is the better moment. The live part of liveStandings (`playing`) is kept for turning this back on.
-*/
-export const LEAGUE_MOVES_ON_GOALS = false;
-
 export type Crowd = {
   fixture_id: number;
   home: number[];
   away: number[];
   /** Whose banker this match is. */
   bankers?: number[];
+  /** What each player who predicted it scores on it, by player id, banker included. */
+  points?: Record<string, number>;
 };
-
-
 
 export type StandingRow = {
   player_id: number; name: string;
-  /** Banked: earlier rounds plus the matches of this round that have reached full time. */
+  /** Earlier rounds plus the matches of this round that have reached full time. */
   points: number;
-  /** What the match being played would add if it ended now. 0 until it has a goal. */
-  live: number;
   round_points: number; position: number; move: number;
 };
 
 /*
   The players' league as it stands after `revealed` matches of this round: each player's points from
   earlier rounds (their table total less this round's, which the server already counts), plus the
-  matches revealed so far. Level on points shares a position. `move` is the places gained (+) or
-  lost (-) on the last match revealed, for the arrows, which show only on a settled result.
-
-  THE LEAGUE MOVES ON EVERY GOAL (2026-11-25). Pass `playing` (the match being played and its score
-  now) and each player also gets `live`: what that match would add if it ended as it stands, and the
-  league is ordered by banked + live. NOT AT 0-0: strictly a goalless match is a draw worth 1 to every
-  predictor, so the whole league would lurch at each kick-off; the live part counts only once the
-  match has a goal, and a 0-0 that stays one gets its point at full time.
+  points of the matches revealed so far. Level on points shares a position. `move` is the places
+  gained (+) or lost (-) on the last match revealed, for the arrows.
 */
 export function liveStandings(
   table: { player_id: number; name: string; points: number; round_points: number }[],
   fixtures: PartyFixture[],
   crowd: Crowd[] | null,
-  revealed: number,
-  playing?: { index: number; score: { home: number; away: number } } | null
+  revealed: number
 ): StandingRow[] {
-  // Every predictor of a match scored by the one rule above: banker and brave few included.
-  const award = (c: Crowd, h: number, a: number, add: (id: number, pts: number) => void) => {
-    const f = fixtures.find((x) => x.id === c.fixture_id);
-    if (!f) return;
-    const opts = (id: number): PointsOptions => ({
-      banker: (c.bankers ?? []).includes(id), homeCount: c.home.length, awayCount: c.away.length,
-    });
-    c.home.forEach((id) => add(id, provisionalPoints(f, f.home.id, { home: h, away: a }, opts(id))));
-    c.away.forEach((id) => add(id, provisionalPoints(f, f.away.id, { home: h, away: a }, opts(id))));
-  };
-  const livePoints = new Map<number, number>();
-  if (playing && playing.score.home + playing.score.away > 0) {
-    const f = fixtures[playing.index];
-    const c = f && crowd?.find((x) => x.fixture_id === f.id);
-    if (c) award(c, playing.score.home, playing.score.away, (id, pts) => livePoints.set(id, (livePoints.get(id) ?? 0) + pts));
-  }
-
-  const rank = (count: number, withLive: boolean) => {
+  const rank = (count: number) => {
     const points = new Map(table.map((p) => [p.player_id, p.points - p.round_points]));
     const round = new Map(table.map((p) => [p.player_id, 0]));
     fixtures.slice(0, count).forEach((f) => {
       const c = crowd?.find((x) => x.fixture_id === f.id);
-      if (!c || !f.result) return;
-      award(c, f.result.home_goals, f.result.away_goals, (id, pts) => {
-        if (!points.has(id)) return;
-        points.set(id, points.get(id)! + pts);
-        round.set(id, round.get(id)! + pts);
-      });
+      for (const [id, pts] of Object.entries(c?.points ?? {})) {
+        const player = Number(id);
+        if (!points.has(player)) continue;
+        points.set(player, points.get(player)! + pts);
+        round.set(player, round.get(player)! + pts);
+      }
     });
     const rows = table
-      .map((p) => ({
-        player_id: p.player_id,
-        name: p.name,
-        points: points.get(p.player_id)!,
-        live: withLive ? livePoints.get(p.player_id) ?? 0 : 0,
-        round_points: round.get(p.player_id)!,
-      }))
-      .sort((x, y) => (y.points + y.live) - (x.points + x.live) || x.name.localeCompare(y.name));
+      .map((p) => ({ player_id: p.player_id, name: p.name, points: points.get(p.player_id)!, round_points: round.get(p.player_id)! }))
+      .sort((x, y) => y.points - x.points || x.name.localeCompare(y.name));
     let position = 0;
     return rows.map((r, i) => {
-      const prev = rows[i - 1];
-      if (i === 0 || prev.points + prev.live !== r.points + r.live) position = i + 1;
+      if (i === 0 || rows[i - 1].points !== r.points) position = i + 1;
       return { ...r, position };
     });
   };
-  const now = rank(revealed, true);
-  // Arrows compare settled results only: the last full time against the one before it.
-  const settledNow = new Map(rank(revealed, false).map((r) => [r.player_id, r.position]));
-  const settledBefore = new Map(rank(Math.max(0, revealed - 1), false).map((r) => [r.player_id, r.position]));
-  return now.map((r) => ({
-    ...r,
-    move: revealed === 0 ? 0 : (settledBefore.get(r.player_id) ?? 0) - (settledNow.get(r.player_id) ?? 0),
-  }));
+  const now = rank(revealed);
+  // Arrows compare the last full time against the one before it.
+  const before = new Map(rank(Math.max(0, revealed - 1)).map((r) => [r.player_id, r.position]));
+  return now.map((r) => ({ ...r, move: revealed === 0 ? 0 : (before.get(r.player_id) ?? 0) - r.position }));
 }
 
 /** "1st", "2nd", "3rd", "11th". */

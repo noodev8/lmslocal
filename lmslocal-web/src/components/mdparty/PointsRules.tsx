@@ -10,8 +10,8 @@
 import { LABEL } from '@/lib/design';
 
 const RULES: { what: string; points: string }[] = [
-  { what: 'Your team wins', points: '3 points, plus 1 for every player who predicted the other team' },
-  { what: 'A draw', points: '1 point if fewer players predicted your team than the other' },
+  { what: 'Your team wins', points: '3 points' },
+  { what: 'A draw', points: '1 point' },
   { what: 'Your team loses', points: 'Nothing' },
   { what: '★ Your banker', points: 'Double points, on one match a round' },
 ];
@@ -41,9 +41,6 @@ export default function PointsRules({ size = 'phone' }: { size?: 'phone' | 'tv' 
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-[14px] text-ink-fade">
-        The braver the prediction, the more it pays: the only one of six to predict the winner scores 8.
-      </p>
       {/* How to read a team's card (2026-11-30): everything on it is what the match is played with. */}
       <p className={`${LABEL} mt-6 text-ink-fade`}>Reading a team</p>
       <p className="mt-2 text-[15px] text-ink-fade">
