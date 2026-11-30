@@ -12,8 +12,7 @@
   - MatchPreview: both teams of the match on screen, read-only - the TV while the room predicts, and
     a phone once its prediction is in.
   - PickCard: the phone's card for predicting the match on screen. Tapping a team sends it (sent is
-    final, §2); tapping the star beside it sends it as the round's banker. On the round's last match an
-    unused banker is on it already.
+    final, §2). There is no banker (removed 2026-11-30).
 
   Words follow docs/matchday.md §2: "predict", never "pick", "back" or any betting word.
 */
@@ -96,7 +95,7 @@ export function MatchPreview({
   home: PartyTeamView; away: PartyTeamView; size?: Size; label: string;
   waitingFor: string[];
   /** This phone's prediction for it, once sent. */
-  mine?: { teamName: string; banker: boolean } | null;
+  mine?: { teamName: string } | null;
 }) {
   const tv = size === 'tv';
   return (
@@ -108,7 +107,7 @@ export function MatchPreview({
       </div>
       {mine && (
         <p className={`mt-4 ${tv ? 'text-[clamp(1rem,1.6vw,1.5rem)]' : 'text-[15px]'}`}>
-          You predicted <strong>{mine.teamName}</strong>{mine.banker && <span className="text-overprint"> &#9733; banker</span>}
+          You predicted <strong>{mine.teamName}</strong>
         </p>
       )}
       <p className={`mt-4 flex items-center gap-2.5 text-ink-fade ${tv ? 'text-[clamp(1rem,1.7vw,1.6rem)]' : 'text-[15px]'}`}>
@@ -121,54 +120,27 @@ export function MatchPreview({
   );
 }
 
-/**
- * The phone's card for the match on screen. Each team is two buttons side by side: the team, and its
- * star. Tap the team to predict it; tap its star to predict it as this round's banker. One tap either
- * way (2026-11-30: a separate banker switch left players unsure whether it came before or after the
- * team, and they learnt by losing it). `banker`: 'open' while unused, 'forced' on the round's last
- * match when unused - both stars already lit, either tap banks it - or 'used', the stars gone and the
- * team it went on shown small.
- */
+/** The phone's card for the match on screen: each team is one button, and a tap predicts it. */
 export function PickCard({
-  home, away, label, busy, banker, onPick,
+  home, away, label, busy, onPick,
 }: {
   home: PartyTeamView; away: PartyTeamView; label: string; busy: boolean;
-  banker: { state: 'open' | 'forced' } | { state: 'used'; on: string };
-  onPick: (teamId: number, banker: boolean) => void;
+  onPick: (teamId: number) => void;
 }) {
-  const forced = banker.state === 'forced';
   const row = (team: PartyTeamView, isHome: boolean) => (
-    <div className={`flex bg-stock-lit ${forced ? 'border-2 border-overprint' : 'border border-ink/30'}`}>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => onPick(team.id, forced)}
-        aria-label={forced ? `${team.name} to win, as your banker` : `${team.name} to win`}
-        className="block min-w-0 flex-1 p-4 transition-colors hover:bg-stock focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60"
-      >
-        <TeamFace team={team} home={isHome} />
-      </button>
-      {banker.state !== 'used' && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onPick(team.id, true)}
-          aria-label={`${team.name} to win, as your banker: double points`}
-          className={`flex w-16 shrink-0 items-center justify-center text-4xl leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60 ${
-            forced ? 'bg-overprint text-stock-lit' : 'border-l border-ink/20 text-overprint hover:bg-overprint hover:text-stock-lit'
-          }`}
-        >
-          {forced ? '★' : '☆'}
-        </button>
-      )}
-    </div>
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => onPick(team.id)}
+      aria-label={`${team.name} to win`}
+      className="block w-full border border-ink/30 bg-stock-lit p-4 transition-colors hover:bg-stock focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60"
+    >
+      <TeamFace team={team} home={isHome} />
+    </button>
   );
   return (
     <section>
-      <div className="flex items-baseline justify-between gap-3">
-        <p className={EYEBROW}>{label}</p>
-        {banker.state === 'used' && <span className="truncate text-[13px] text-ink-fade">&#9733; {banker.on}</span>}
-      </div>
+      <p className={EYEBROW}>{label}</p>
       <h2 className={`${HEADING} mt-1 text-3xl`}>Who wins?</h2>
       <div className="mt-4 space-y-2">
         {row(home, true)}

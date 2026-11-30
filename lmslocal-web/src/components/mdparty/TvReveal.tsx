@@ -52,7 +52,7 @@ export default function TvReveal({
   /** Who is still to predict the match taking predictions. */
   waitingFor: string[];
   /** This phone's prediction for the match taking predictions, once sent. */
-  mine?: { teamName: string; banker: boolean } | null;
+  mine?: { teamName: string } | null;
   /** The same screen on a phone (2026-11-27): smaller, and silent - sound is the TV's. */
   onPhone?: boolean;
 }) {

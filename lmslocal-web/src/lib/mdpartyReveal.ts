@@ -137,9 +137,7 @@ export type Crowd = {
   fixture_id: number;
   home: number[];
   away: number[];
-  /** Whose banker this match is. */
-  bankers?: number[];
-  /** What each player who predicted it scores on it, by player id, banker included. */
+  /** What each player who predicted it scores on it, by player id. */
   points?: Record<string, number>;
 };
 

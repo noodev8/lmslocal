@@ -833,10 +833,8 @@ export interface PartyState {
     number: number; locked: boolean; locked_at: string | null; fixtures: PartyFixture[]; my_predictions: Record<string, number>;
     /** The match taking predictions or about to: the first not kicked off (fixtures.length once all have). */
     current_index: number;
-    /** This player's banker this round (a fixture id), or null. */
-    my_banker: number | null;
-    /** Who predicted each side and whose banker it is, for each match that has kicked off. */
-    crowd: { fixture_id: number; home: number[]; away: number[]; bankers: number[]; points: Record<string, number> }[] | null;
+    /** Who predicted each side, and what each scores, for each match that has kicked off. */
+    crowd: { fixture_id: number; home: number[]; away: number[]; points: Record<string, number> }[] | null;
   } | null;
   players_table?: PartyPlayersRow[];
   teams_table?: PartyTeamsRow[];
@@ -850,9 +848,9 @@ export const partyApi = {
     api.post<{ return_code: string; message?: string; player_token?: string; player_id?: number; name?: string }>('/join-mdparty-room', { code, name }),
   state: (code: string, player_token?: string, known_version?: number) =>
     api.post<PartyState>('/get-mdparty-state', { code, player_token, known_version }),
-  // One match at a time (2026-11-30): the match on screen, and whether this round's banker goes on it.
-  setPrediction: (code: string, player_token: string, fixture_id: number, team_id: number, banker: boolean) =>
-    api.post<{ return_code: string; message?: string; kicked_off?: boolean }>('/set-mdparty-prediction', { code, player_token, fixture_id, team_id, banker }),
+  // One match at a time (2026-11-30): the match on screen.
+  setPrediction: (code: string, player_token: string, fixture_id: number, team_id: number) =>
+    api.post<{ return_code: string; message?: string; kicked_off?: boolean }>('/set-mdparty-prediction', { code, player_token, fixture_id, team_id }),
   start: (code: string) => api.post<PartyResult>('/start-mdparty-game', { code }),
   kickOff: (code: string) => api.post<PartyResult>('/kick-off-mdparty-match', { code }),
   showTable: (code: string) => api.post<PartyResult>('/show-mdparty-table', { code }),

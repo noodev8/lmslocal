@@ -19,9 +19,6 @@
     tracker. Nothing asks which device it is on, and no copy tells anyone to swipe.
   - THE TRACKER is one segment per match, green once predicted; a tap jumps to that card.
   - It OPENS on the first match still to predict, once per placementKey (a round).
-  - A BANKER (Matchday Party) is chosen on a screen of its own after the cards, not on them: a button
-    on each card went by too fast, as the strip moves on after a tap (2026-11-25). A card only shows a
-    star Banker tag when its fixture is flagged banker; Matchday flags none.
   - DONE sits on the last card, and on every card once all are predicted. Held back on an open last
     card until that match is predicted: offered before the tap, it reads as the way to finish and the
     last match gets skipped.
@@ -55,8 +52,6 @@ export type StripFixture = {
   resultText: string | null;
   /** Won / Drew / Lost and the points, once settled and predicted. */
   outcome: { word: string; points: string } | null;
-  /** This prediction is the player's banker (games with a banker only). */
-  banker?: boolean;
 };
 
 /** What a tap did, so the strip knows whether to move on. */
@@ -313,7 +308,6 @@ function MatchCard({
       <div className="flex items-baseline justify-between">
         <p className={`${LABEL} text-ink-fade`}>
           Match {position} of {count}
-          {fixture.banker && <span className="ml-2 text-overprint">&#9733; Banker</span>}
         </p>
         {fixture.meta && <p className="font-data text-[13px] text-ink-fade">{fixture.meta}</p>}
       </div>

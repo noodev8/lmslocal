@@ -27,9 +27,8 @@ A GAME OF SIX (§2, since 2026-11-25):
   - Every player must predict a winner in every match: no blanks.
   - SCORING (2026-11-30): football's own. Your team wins: 3. A draw: 1. It loses: 0. pointsFor
     records what it replaced and why.
-  - THE BANKER, once a round: doubles what its prediction scores. No penalty. It is chosen on the
-    match itself as it is predicted (the star beside the team), and goes on the round's last match
-    by itself if it has not been used (mdparty_prediction.is_banker).
+  - NO BANKER (2026-11-30): it was removed from the game. mdparty_prediction.is_banker and
+    mdparty_submission.banker_fixture_id stay in the database, never written and never read.
 
 ONE MATCH AT A TIME (2026-11-30, §5): a round's six fixtures are drawn when it opens, then shown and
 played one by one. A match takes predictions once the one before it has finished on screen, and
@@ -218,8 +217,7 @@ async function fillSeatsWithBots(db, roomId) {
  * form into account by its own measure - not at all, half, or fully, fixed by its seat - so the crowd
  * is a mix of "goes by the dots" and "goes by the form" rather than five copies of one view
  * (2026-11-30: computers that all ignored form were too easy to beat by following it). Enough chance
- * in it that bots disagree and sometimes go with the underdog. Most bank the match they feel surest
- * of; the rest leave the banker to fall on the round's last match, as a person's does.
+ * in it that bots disagree and sometimes go with the underdog.
  */
 async function botsPredict(db, roomId, teams, fixtures, results) {
   const bots = (await db.query(
@@ -239,16 +237,14 @@ async function botsPredict(db, roomId, teams, fixtures, results) {
         + formWeight * 2 * ENGINE.FORM_DOTS * (form(f.home_team_id) - form(f.away_team_id));
       const homeChance = 1 / (1 + Math.exp(-gap / 3));
       const home = Math.random() < homeChance;
-      return { fixture_id: f.id, team_id: home ? f.home_team_id : f.away_team_id, sureness: Math.abs(homeChance - 0.5) };
+      return { fixture_id: f.id, team_id: home ? f.home_team_id : f.away_team_id };
     });
-    const surest = [...picks].sort((a, b) => b.sureness - a.sureness)[0];
-    const bankerId = Math.random() < 0.7 ? surest.fixture_id : picks[picks.length - 1].fixture_id;
     for (const p of picks) {
-      params.push(p.fixture_id, bot.id, p.team_id, p.fixture_id === bankerId);
-      values.push(`($${params.length - 3}, $${params.length - 2}, $${params.length - 1}, $${params.length})`);
+      params.push(p.fixture_id, bot.id, p.team_id);
+      values.push(`(${params.length - 2}, ${params.length - 1}, ${params.length})`);
     }
   }
-  await db.query(`INSERT INTO mdparty_prediction (fixture_id, player_id, team_id, is_banker) VALUES ${values.join(', ')}`, params);
+  await db.query(`INSERT INTO mdparty_prediction (fixture_id, player_id, team_id) VALUES ${values.join(', ')}`, params);
 }
 
 /** Every played fixture in the room so far, warm-up first, in the order played: the form reads it. */
@@ -367,7 +363,8 @@ async function kickOffMatch(db, room, fixture) {
 
 /**
  * Points for one prediction on a played fixture (§2, 2026-11-30): football's own. The predicted team
- * wins: 3. A draw: 1, whichever side was predicted. It loses: 0. The banker doubles it.
+ * wins: 3. A draw: 1, whichever side was predicted. It loses: 0. Nothing doubles it: the banker that
+ * did was removed (2026-11-30), and a banker stored by a room played before counts for nothing.
  *
  * Worked out HERE AND NOWHERE ELSE. The screens are sent each match's points (crowdFor) and never
  * score a match themselves: when they kept a copy of the rule, a website deployed without its server
@@ -376,24 +373,23 @@ async function kickOffMatch(db, room, fixture) {
  * with a draw point for the smaller side (2026-11-25). Bravery paid while nothing else told the
  * predictions apart; now the form on the card does (§4.3).
  */
-function pointsFor(prediction, { banker = false } = {}) {
+function pointsFor(prediction) {
   const { team_id: team, home_team_id: home, away_team_id: away, home_goals: hg, away_goals: ag } = prediction;
-  const points = hg === ag ? 1 : team === (hg > ag ? home : away) ? 3 : 0;
-  return banker ? points * 2 : points;
+  return hg === ag ? 1 : team === (hg > ag ? home : away) ? 3 : 0;
 }
 
 /**
  * The players' table (§2): points, then winning predictions, then predictions made. Players level
  * on all three share a position. round_points is the current round's, for the reveal.
  */
-function playersTable(players, predictions, currentRound, bankers = new Set()) {
+function playersTable(players, predictions, currentRound) {
   const rows = new Map(players.map((p) => [p.id, {
     player_id: p.id, name: p.display_name, points: 0, wins: 0, predictions_made: 0, round_points: 0
   }]));
   for (const pr of predictions) {
     const row = rows.get(pr.player_id);
     if (!row || pr.home_goals === null) continue;
-    const pts = pointsFor(pr, { banker: bankers.has(`${pr.player_id}:${pr.fixture_id}`) });
+    const pts = pointsFor(pr);
     row.points += pts;
     row.predictions_made += 1;
     const won = pr.home_goals !== pr.away_goals
@@ -445,24 +441,22 @@ function formByTeam(results) {
 }
 
 /**
- * Per fixture that has kicked off: the players still in the room who predicted each side, whose
- * banker it is, and what each of them scores on it - the screens show these points and never work
+ * Per fixture that has kicked off: the players still in the room who predicted each side, and what
+ * each of them scores on it - the screens show these points and never work
  * them out (pointsFor). The result is already in the payload by then, so the points give nothing away.
  */
-function crowdFor(fixtures, predictions, players, bankers) {
+function crowdFor(fixtures, predictions, players) {
   const inRoom = new Set(players.map((p) => p.id));
   return fixtures.map((f) => {
     const onFixture = predictions.filter((pr) => pr.fixture_id === f.id && inRoom.has(pr.player_id));
     const points = {};
     for (const pr of onFixture) {
-      if (pr.home_goals !== null) points[pr.player_id] = pointsFor(pr, { banker: bankers.has(`${pr.player_id}:${f.id}`) });
+      if (pr.home_goals !== null) points[pr.player_id] = pointsFor(pr);
     }
     return {
       fixture_id: f.id,
       home: onFixture.filter((pr) => pr.team_id === f.home_team_id).map((pr) => pr.player_id),
       away: onFixture.filter((pr) => pr.team_id === f.away_team_id).map((pr) => pr.player_id),
-      // Whose banker this match is.
-      bankers: onFixture.filter((pr) => bankers.has(`${pr.player_id}:${f.id}`)).map((pr) => pr.player_id),
       points
     };
   });
@@ -474,7 +468,7 @@ function crowdFor(fixtures, predictions, players, bankers) {
  * effective ratings are never sent at all (§2).
  */
 async function buildState(db, room, player) {
-  const [teams, playersRes, roundsRes, predictionsRes, clockRes, bankersRes] = await Promise.all([
+  const [teams, playersRes, roundsRes, predictionsRes, clockRes] = await Promise.all([
     gameTeams(db, room),
     db.query(
       // submitted: has predicted the match now taking predictions (one match at a time, §5).
@@ -495,7 +489,7 @@ async function buildState(db, room, player) {
       [room.id]
     ),
     db.query(
-      `SELECT pr.player_id, pr.fixture_id, pr.team_id, pr.is_banker, r.round_number,
+      `SELECT pr.player_id, pr.fixture_id, pr.team_id, r.round_number,
               f.home_team_id, f.away_team_id, f.home_goals, f.away_goals
        FROM mdparty_prediction pr
        JOIN mdparty_fixture f ON f.id = pr.fixture_id
@@ -505,18 +499,8 @@ async function buildState(db, room, player) {
     ),
     // The database's clock, the same one that stamped locked_at, so every screen can work out the
     // reveal's minute from one clock whatever its own says (§6).
-    db.query('SELECT NOW() AS now'),
-    // Each coupon's banker, if it had one.
-    db.query(
-      `SELECT s.player_id, s.banker_fixture_id, r.round_number
-       FROM mdparty_submission s JOIN mdparty_round r ON r.id = s.round_id
-       WHERE r.room_id = $1 AND s.banker_fixture_id IS NOT NULL`,
-      [room.id]
-    )
+    db.query('SELECT NOW() AS now')
   ]);
-  // A banker is on the prediction itself since 2026-11-30; rooms played before kept it on the coupon.
-  const bankers = new Set(bankersRes.rows.map((b) => `${b.player_id}:${b.banker_fixture_id}`));
-  for (const pr of predictionsRes.rows) if (pr.is_banker) bankers.add(`${pr.player_id}:${pr.fixture_id}`);
 
   const teamById = new Map(teams.map((t) => [t.id, t]));
   const allFixtures = roundsRes.rows;
@@ -542,12 +526,10 @@ async function buildState(db, room, player) {
     const fixtures = allFixtures.filter((f) => f.round_number === room.current_round);
     const kickedOff = fixtures.filter((f) => f.fixture_locked_at !== null);
     const myPredictions = {};
-    let myBanker = null;
     if (player) {
       for (const pr of predictionsRes.rows) {
         if (pr.player_id !== player.id || pr.round_number !== room.current_round) continue;
         myPredictions[pr.fixture_id] = pr.team_id;
-        if (bankers.has(`${player.id}:${pr.fixture_id}`)) myBanker = pr.fixture_id;
       }
     }
     round = {
@@ -567,11 +549,9 @@ async function buildState(db, room, player) {
         result: f.home_goals === null ? null : { home_goals: f.home_goals, away_goals: f.away_goals, goals: f.goals }
       })),
       my_predictions: myPredictions,
-      // This player's banker this round, a fixture id or null.
-      my_banker: myBanker,
       // Who predicted what, per match - only once that match has kicked off, never while it takes
       // predictions (as in Matchday, docs/matchday.md §8.6). Removed players are left out.
-      crowd: crowdFor(kickedOff, predictionsRes.rows, playersRes.rows, bankers)
+      crowd: crowdFor(kickedOff, predictionsRes.rows, playersRes.rows)
     };
   }
 
@@ -591,7 +571,7 @@ async function buildState(db, room, player) {
     players: players.map((p) => ({ id: p.id, name: p.display_name, is_host: p.is_host, is_bot: p.is_bot, submitted: p.submitted })),
     round,
     server_now: clockRes.rows[0].now,
-    players_table: playersTable(players, predictionsRes.rows, room.current_round, bankers),
+    players_table: playersTable(players, predictionsRes.rows, room.current_round),
     teams_table: played.length > 0 ? sharedTeamTable(teams, played) : []
   };
 }

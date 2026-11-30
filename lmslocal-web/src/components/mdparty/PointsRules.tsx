@@ -13,7 +13,6 @@ const RULES: { what: string; points: string }[] = [
   { what: 'Your team wins', points: '3 points' },
   { what: 'A draw', points: '1 point' },
   { what: 'Your team loses', points: 'Nothing' },
-  { what: '★ Your banker', points: 'Double points, on one match a round' },
 ];
 
 export default function PointsRules({ size = 'phone' }: { size?: 'phone' | 'tv' }) {

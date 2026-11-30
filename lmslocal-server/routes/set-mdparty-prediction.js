@@ -12,8 +12,7 @@ Request Payload:
   "code": "KXBRT",                     // string, required
   "player_token": "Zq3...",            // string, required
   "fixture_id": 901,                   // integer, required - the match now taking predictions
-  "team_id": 20,                       // integer, required - its home or its away team
-  "banker": true                       // boolean, optional - put this round's banker on it (§2)
+  "team_id": 20                        // integer, required - its home or its away team
 }
 
 Success Response (ALWAYS HTTP 200):
@@ -43,8 +42,7 @@ Return Codes:
 =======================================================================================================================================
 Business Logic:
 - Sent is final: one prediction a match, never changed (§2, 2026-11-29).
-- The banker: once a round. Asked for when it is already used, it is ignored. On the round's last
-  match a player who has not used it gets it there whatever they asked (§2: every round has one).
+- No banker (removed 2026-11-30, §2): a `banker` field sent by an old page is ignored.
 - The room row is held FOR UPDATE, so two last predictions arriving together kick the match off once.
 =======================================================================================================================================
 */
@@ -81,18 +79,10 @@ router.post('/', async (req, res) => {
         return { return_code: 'INVALID_PREDICTION', message: 'That team is not in this match' };
       }
 
-      const bankerUsed = (await client.query(
-        `SELECT EXISTS (SELECT 1 FROM mdparty_prediction WHERE player_id = $1 AND is_banker
-                        AND fixture_id = ANY($2::int[])) AS used`,
-        [player.id, match.fixtures.map((f) => f.id)]
-      )).rows[0].used;
-      const lastMatch = match.index === match.fixtures.length - 1;
-      const banker = !bankerUsed && (req.body.banker === true || lastMatch);
-
       const inserted = await client.query(
-        `INSERT INTO mdparty_prediction (fixture_id, player_id, team_id, is_banker) VALUES ($1, $2, $3, $4)
+        `INSERT INTO mdparty_prediction (fixture_id, player_id, team_id) VALUES ($1, $2, $3)
          ON CONFLICT (player_id, fixture_id) DO NOTHING RETURNING id`,
-        [fixture.id, player.id, teamId, banker]
+        [fixture.id, player.id, teamId]
       );
       if (inserted.rowCount === 0) return { return_code: 'ALREADY_SENT', message: 'You have predicted this match' };
 

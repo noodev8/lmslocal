@@ -41,12 +41,11 @@ export default function MatchBoard({
   highlightId?: number;
 }) {
   const here = crowd?.find((c) => c.fixture_id === match.id);
-  const bankers = new Set(here?.bankers ?? []);
   const ids = (side: 'home' | 'away') => (side === 'home' ? here?.home : here?.away) ?? [];
 
   const sz = compact
-    ? { pad: 'px-4 py-4', clock: 'text-[15px]', team: 'text-3xl', names: 'text-[14px]', tag: 'text-[13px]', goals: 'text-5xl', row: 'py-3 gap-3' }
-    : { pad: 'px-[2.5vw] py-[4vh]', clock: 'text-[clamp(1.4rem,2.6vw,2.2rem)]', team: 'text-[clamp(2.2rem,5vw,4.6rem)]', names: 'text-[clamp(1.05rem,1.8vw,1.6rem)]', tag: 'text-[clamp(1rem,1.7vw,1.5rem)]', goals: 'text-[clamp(3rem,7.5vw,7rem)]', row: 'py-[2vh] gap-6' };
+    ? { pad: 'px-4 py-4', clock: 'text-[15px]', team: 'text-3xl', names: 'text-[14px]', goals: 'text-5xl', row: 'py-3 gap-3' }
+    : { pad: 'px-[2.5vw] py-[4vh]', clock: 'text-[clamp(1.4rem,2.6vw,2.2rem)]', team: 'text-[clamp(2.2rem,5vw,4.6rem)]', names: 'text-[clamp(1.05rem,1.8vw,1.6rem)]', goals: 'text-[clamp(3rem,7.5vw,7rem)]', row: 'py-[2vh] gap-6' };
 
   return (
     <section className={`border border-ink/30 bg-stock-lit ${sz.pad} shadow-[4px_4px_0_0_rgba(28,38,32,0.16)]`}>
@@ -60,7 +59,6 @@ export default function MatchBoard({
           { team: match.away, goals: score.away, side: 'away' as const },
         ]).map((row) => {
           const who = ids(row.side);
-          const bankerNames = who.filter((id) => bankers.has(id)).map(nameOf).filter(Boolean);
           return (
             <div key={row.side} className={`grid grid-cols-[1fr_auto] items-center ${sz.row}`}>
               <div className="min-w-0 text-left">
@@ -75,29 +73,6 @@ export default function MatchBoard({
                     ))
                     : <span className="text-ink-fade">Nobody</span>}
                 </p>
-                {/* The banker, on a tag of its own: outlined while the team is winning, solid red
-                    while it is not, then what it paid at full time. A banker doubles what its pick
-                    scores (§2): no penalty, so just what it won, or nothing. */}
-                {bankerNames.length > 0 && (() => {
-                  const other = row.side === 'home' ? score.away : score.home;
-                  const winning = pos.phase !== 'intro' && row.goals > other;
-                  const settled = pos.phase === 'result';
-                  const word = bankerNames.length > 1 ? 'Bankers' : 'Banker';
-                  // What the banker paid, as the server scored it (crowd.points): the screens never score.
-                  const bankerOnRow = who.find((id) => bankers.has(id));
-                  const paid = settled && bankerOnRow !== undefined ? here?.points?.[bankerOnRow] ?? 0 : 0;
-                  const text = !settled
-                    ? `${word} · ${bankerNames.join(', ')}`
-                    : paid > 0 ? `${word} · ${bankerNames.join(', ')} +${paid}` : `${word} · ${bankerNames.join(', ')} · nothing`;
-                  const danger = pos.phase !== 'intro' && !winning;
-                  return (
-                    <p className={`mt-2 inline-block px-2.5 py-0.5 font-display ${sz.tag} uppercase tracking-[0.04em] transition-colors ${
-                      danger ? 'bg-overprint text-stock-lit' : 'border-2 border-overprint text-overprint'
-                    }`}>
-                      {text}
-                    </p>
-                  );
-                })()}
               </div>
               <p className={`w-[1.6em] text-center font-data ${sz.goals} leading-none tabular-nums transition-[color,transform] duration-300 ${
                 litSide === row.side ? 'scale-110 text-overprint' : pos.phase === 'intro' ? 'text-ink-fade/40' : 'text-ink'

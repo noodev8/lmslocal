@@ -400,18 +400,12 @@ export default function PartyPage() {
     const t = round?.my_predictions[fixtureId];
     return !f || t === undefined ? '' : t === f.home.id ? f.home.name : f.away.name;
   };
-  // The banker, once a round (§2): used already, on this the last match because it is unused, or
-  // still to play - a star beside each team on the card.
-  const bankerState: { state: 'open' | 'forced' } | { state: 'used'; on: string } =
-    round?.my_banker != null ? { state: 'used', on: predictedName(round.my_banker) }
-      : pos.index === (round?.fixtures.length ?? 0) - 1 ? { state: 'forced' }
-        : { state: 'open' };
   const revealDone = pos.phase === 'done';
 
-  // A tap on a team, or on its star, sends it (sent is final, §2); the last one in kicks the match off.
-  const predict = async (teamId: number, banker: boolean) => {
+  // A tap on a team sends it (sent is final, §2); the last one in kicks the match off.
+  const predict = async (teamId: number) => {
     if (!room || !session || !current) return;
-    await act(() => partyApi.setPrediction(room.code, session.player_token, current.id, teamId, banker));
+    await act(() => partyApi.setPrediction(room.code, session.player_token, current.id, teamId));
   };
 
   return (
@@ -736,7 +730,6 @@ export default function PartyPage() {
                     away={current.away}
                     label={`Round ${round.number} · Match ${pos.index + 1} of ${round.fixtures.length}`}
                     busy={busy}
-                    banker={bankerState}
                     onPick={predict}
                   />
                 ) : (
@@ -749,7 +742,7 @@ export default function PartyPage() {
                     offsetMs={offsetMs}
                     roundNumber={round.number}
                     waitingFor={stillToSend}
-                    mine={myPick === undefined ? null : { teamName: predictedName(current.id), banker: round.my_banker === current.id }}
+                    mine={myPick === undefined ? null : { teamName: predictedName(current.id) }}
                     onPhone
                   />
                 )}
