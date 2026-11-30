@@ -241,7 +241,7 @@ async function botsPredict(db, roomId, teams, fixtures, results) {
     });
     for (const p of picks) {
       params.push(p.fixture_id, bot.id, p.team_id);
-      values.push(`(${params.length - 2}, ${params.length - 1}, ${params.length})`);
+      values.push(`($${params.length - 2}, $${params.length - 1}, $${params.length})`);
     }
   }
   await db.query(`INSERT INTO mdparty_prediction (fixture_id, player_id, team_id) VALUES ${values.join(', ')}`, params);
