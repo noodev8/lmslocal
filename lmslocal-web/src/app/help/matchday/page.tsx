@@ -4,7 +4,7 @@ import { LABEL, EYEBROW, HEADING, PANEL } from '@/lib/design';
 export const metadata = {
   title: 'Matchday Rules - Predict Every Match | LMSLocal',
   description:
-    'Matchday is a football prediction league from LMSLocal: predict the winner of every match in the gameweek, +3 for a win, +1 for a draw, nothing for a loss. Nobody is knocked out. In beta, coming soon to everyone.',
+    'Matchday is a football prediction league from LMSLocal: predict the winner of every match in the gameweek, +3 for a win, +1 for a draw, nothing for a loss. Nobody is knocked out. In beta, open to every organiser.',
   alternates: { canonical: 'https://lmslocal.co.uk/help/matchday' },
   openGraph: {
     title: 'Matchday rules',
@@ -19,9 +19,8 @@ export const metadata = {
  * rule stated here, §2 for the words (a "prediction", never a "pick"; no betting words). Change
  * that doc first, then this page.
  *
- * Matchday is in preview (MATCHDAY_PREVIEW_ORGANISER_IDS), so this page explains the game and says
- * it is coming soon; it offers no way to start one. At launch, drop the beta notice and point the
- * "Next" panel at the create wizard.
+ * Open to every organiser since 2026-12-01, still a beta, so the notice says both. The "Next" panel
+ * leads with joining - most readers are players sent a code - and offers starting one second.
  */
 
 const SCORING = [
@@ -95,12 +94,11 @@ export default function MatchdayRulesPage() {
       </p>
 
       <p className="mt-6 max-w-2xl border-l-2 border-overprint bg-stock-lit px-4 py-3 text-[16px] leading-relaxed text-ink">
-        <strong className="font-semibold">Matchday is in beta and coming soon to everyone.</strong>{' '}
-        Last Man Standing is open to every organiser now &mdash;{' '}
-        <Link href="/help/how-to-play" className="underline decoration-dotted underline-offset-4 hover:text-overprint">
-          its rules are here
-        </Link>
-        .
+        <strong className="font-semibold">Matchday is in beta and open to every organiser.</strong>{' '}
+        <Link href="/competition/create" className="underline decoration-dotted underline-offset-4 hover:text-overprint">
+          Start a competition
+        </Link>{' '}
+        and choose Matchday when we ask which game.
       </p>
 
       {/* ------------------------------------------------------------ what it is */}
@@ -202,6 +200,12 @@ export default function MatchdayRulesPage() {
             className={`${LABEL} text-ink underline decoration-dotted underline-offset-[6px] transition-colors hover:text-overprint`}
           >
             Matchday questions
+          </Link>
+          <Link
+            href="/competition/create"
+            className={`${LABEL} text-ink underline decoration-dotted underline-offset-[6px] transition-colors hover:text-overprint`}
+          >
+            Run one yourself
           </Link>
         </div>
       </section>

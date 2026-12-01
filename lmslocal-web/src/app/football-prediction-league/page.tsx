@@ -4,7 +4,7 @@ import AudiencePage, { type AudienceContent } from '@/components/public/Audience
 export const metadata = {
   title: 'Run a Football Prediction League for Work or Friends | LMSLocal',
   description:
-    'Matchday is a football prediction league for your workplace, friends or club. Players predict the winner of every match, points go on a league table, and nobody is knocked out. We put the matches and results in. In beta, opening soon.',
+    'Matchday is a football prediction league for your workplace, friends or club. Players predict the winner of every match, points go on a league table, and nobody is knocked out. We put the matches and results in. In beta, open to every organiser.',
   keywords:
     'football prediction league, premier league prediction league, prediction league for friends, office football predictions, work football prediction game, football predictor league',
   alternates: { canonical: 'https://lmslocal.co.uk/football-prediction-league' },
@@ -37,10 +37,9 @@ export const metadata = {
   of the betting words. Every claim is true of the build today: always on our matches, web only
   until the app update, no entering predictions for somebody else.
 
-  Announced, not offered: creating one is preview-only (MATCHDAY_PREVIEW_ORGANISER_IDS), so the
-  button below starts Last Man Standing, and says so. At launch, point `cta` at the create wizard
-  with a Matchday label, rewrite "Can I run one now?", and drop the "opening soon" wording here, in
-  the metadata and in ctaNote.
+  Open to every organiser since 2026-12-01, still called a beta. The button goes to the create
+  wizard, which asks which game - Matchday cannot be preselected, so the label promises only that
+  they can start one.
 */
 
 const content: AudienceContent = {
@@ -125,7 +124,7 @@ const content: AudienceContent = {
   questions: [
     {
       q: 'Can I run a Matchday competition now?',
-      a: 'Not quite yet. Matchday is in beta and opens to every organiser soon. Last Man Standing is open now, on the same matches.'
+      a: 'Yes. Matchday is in beta and open to every organiser: start a competition and choose Matchday when it asks which game.'
     },
     {
       q: 'Can players predict a draw?',
@@ -152,8 +151,8 @@ const content: AudienceContent = {
       a: 'No, and plenty of groups play for bragging rights. A competition with no entry fee is not gambling, whatever the prize. LMSLocal never takes entry money or pays prizes.'
     }
   ],
-  cta: { href: '/competition/create', label: 'Start Last Man Standing — free' },
-  ctaNote: 'Matchday opens to every organiser soon · Last Man Standing is open now · 20 places free',
+  cta: { href: '/competition/create', label: 'Start Matchday — free' },
+  ctaNote: 'Matchday is in beta · choose it when we ask which game · 20 places free',
   alsoSee: [
     { href: '/help/matchday', label: 'The Matchday rules' },
     { href: '/help/how-to-play', label: 'Last Man Standing rules' },

@@ -109,9 +109,8 @@ const INCLUDED = [
 /*
 Matchday. Rules: docs/matchday.md §1. Words: §2 - no "pick", no betting words.
 
-Announced, not offered: creating one is preview-only (MATCHDAY_PREVIEW_ORGANISER_IDS), so there is
-deliberately no button for it. At launch, add a "Start one" to the Matchday card and drop the
-"coming soon" lines - here, in the hero, /help/matchday and the FAQ.
+Open to every organiser since 2026-12-01, still called a beta. The Matchday card has its own
+"Start one", into the create wizard, which asks which game - there is no way to preselect it.
 
 Every line is true of the build today, not the plan: always on our matches, web only until the app
 update ships (change that line when it does), and no entering predictions for somebody else - the
@@ -351,8 +350,8 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------------------------------------------------------- */}
-      {/* Two games. LMS can be started today; Matchday is announced only.  */}
-      {/* See the comment on MATCHDAY_DETAILS.                              */}
+      {/* Two games, both open to start. Matchday is a beta - see the        */}
+      {/* comment on MATCHDAY_DETAILS.                                      */}
       {/* ---------------------------------------------------------------- */}
       <section id="two-games" className="scroll-mt-16 border-y border-ink/30 bg-stock-deep">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
@@ -397,7 +396,7 @@ export default function LandingPage() {
             </div>
 
             <div className="flex flex-col border border-ink/30 bg-stock-lit p-7 sm:p-9">
-              <p className={`${LABEL} text-overprint`}>The league table &middot; coming soon</p>
+              <p className={`${LABEL} text-overprint`}>The league table &middot; in beta</p>
               <h3 className="mt-3 font-display text-4xl uppercase tracking-[0.02em] text-ink">
                 Matchday
               </h3>
@@ -417,9 +416,9 @@ export default function LandingPage() {
                 ))}
               </ul>
               <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
-                <span className={`${LABEL} rounded-sm border border-ink/40 px-4 py-3 text-ink-fade`}>
-                  In beta &middot; open to everyone soon
-                </span>
+                <Link href="/competition/create" className={BIG_BUTTON}>
+                  Start one &mdash; free
+                </Link>
                 <a href="#matchday" className={TEXT_LINK}>
                   How it scores &darr;
                 </a>

@@ -55,7 +55,7 @@ const GROUPS: Group[] = [
   },
   {
     id: 'matchday',
-    eyebrow: 'The league table · coming soon',
+    eyebrow: 'The league table · in beta',
     title: 'Matchday',
     items: [
       {
@@ -149,7 +149,7 @@ const QUICK_ANSWERS = [
   {
     href: '/help/matchday',
     q: 'What is Matchday?',
-    a: 'The second game: predict every match, points on a table, nobody goes out. Coming soon.'
+    a: 'The second game: predict every match, points on a table, nobody goes out. In beta, open to every organiser.'
   },
   {
     // Straight to pricing: somebody asking what it costs wants the packs, not a summary of them.

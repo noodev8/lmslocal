@@ -363,11 +363,11 @@ export default function HowToPlayPage() {
 
       {/* ------------------------------------------------------------ other game */}
       <section className={SECTION}>
-        <p className={`${EYEBROW} text-ink-fade`}>The other game &middot; coming soon</p>
+        <p className={`${EYEBROW} text-ink-fade`}>The other game &middot; in beta</p>
         <h2 className={`${HEADING} mt-4 text-4xl`}>Rather not be knocked out?</h2>
         <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-ink">
           Matchday runs on the same matches, but you predict the winner of every match and the
-          points go on a league table. Nobody goes out. It is in beta and opening to everyone soon.
+          points go on a league table. Nobody goes out. It is in beta and open to every organiser.
         </p>
         <Link
           href="/help/matchday"

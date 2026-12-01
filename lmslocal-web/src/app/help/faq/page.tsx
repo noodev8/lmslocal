@@ -302,12 +302,12 @@ const SECTIONS: Section[] = [
   },
   /*
     Matchday, the second game. Rules from docs/matchday.md §1, words from §2: a "prediction", never
-    a "pick", and none of the betting words. In preview (MATCHDAY_PREVIEW_ORGANISER_IDS) - at
-    launch, rewrite "Can I run a Matchday competition?" and drop "coming soon" from the title.
+    a "pick", and none of the betting words. Open to every organiser since 2026-12-01, still a
+    beta.
   */
   {
     id: 'matchday',
-    title: 'Matchday · coming soon',
+    title: 'Matchday · in beta',
     faqs: [
       {
         q: 'What is Matchday?',
@@ -321,7 +321,7 @@ const SECTIONS: Section[] = [
         q: 'Can I run a Matchday competition?',
         a: [
           {
-            p: 'Not quite yet. Matchday is in beta and coming soon to everyone. Last Man Standing is open to every organiser now.'
+            p: 'Yes. Matchday is in beta and open to every organiser: start a competition and choose Matchday when we ask which game. The price is the same as Last Man Standing, one player, one place, with the first twenty free.'
           }
         ]
       },

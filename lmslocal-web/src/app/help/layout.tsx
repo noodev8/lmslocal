@@ -22,7 +22,7 @@ const NAVIGATION: NavItem[] = [
   // Grouped by game first, as on the help home (2026-11-24). On the mobile strip the group
   // headings are not shown, so each name has to say its game on its own.
   { name: 'LMS rules', href: '/help/how-to-play', group: 'Last Man Standing' },
-  { name: 'Matchday rules', href: '/help/matchday', group: 'Matchday · coming soon' },
+  { name: 'Matchday rules', href: '/help/matchday', group: 'Matchday · in beta' },
   { name: 'Setting one up', href: '/help/getting-started/organizers', group: 'Running a competition' },
   { name: 'Fundraising', href: '/help/fundraising', group: 'Running a competition' },
   { name: 'Is it gambling?', href: '/help/is-it-gambling', group: 'Running a competition' },

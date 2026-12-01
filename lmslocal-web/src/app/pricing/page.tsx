@@ -230,14 +230,13 @@ export default function PricingPage() {
               ))}
             </ul>
             {/* Matchday is priced as LMS (docs/matchday.md §1). Said here so nobody reads the beta
-                as a premium tier. Drop "coming soon" at launch. */}
+                as a premium tier. Open to every organiser since 2026-12-01. */}
             <p className="mt-6 max-w-xl text-[16px] leading-relaxed text-ink-fade">
               The same prices apply to{' '}
               <Link href="/help/matchday" className="underline decoration-dotted underline-offset-4 hover:text-ink">
                 Matchday
               </Link>
-              , our second game, when it comes out of beta: one player, one place. It is coming
-              soon to everyone.
+              , our second game, now in beta and open to every organiser: one player, one place.
             </p>
           </section>
 
