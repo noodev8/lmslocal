@@ -63,11 +63,11 @@ const content: AudienceContent = {
       heading: 'Everybody plays to the end',
       body: [
         'A knockout loses most of its players in the first few weeks. Once they are out they stop checking, and by the final rounds the competition belongs to a handful of people. Matchday keeps everybody in: a bad weekend costs points, never a place.',
-        'You choose how long it runs when you set it up — 2, 3 or 4 rounds — so it has a finishing date everyone knows from the start. Most points after the last round wins.'
+        'You choose how long it runs when you set it up — 3, 4 or 5 rounds — so it has a finishing date everyone knows from the start. Most points after the last round wins.'
       ],
       list: [
         'Nobody is knocked out',
-        'You choose the length: 2, 3 or 4 rounds',
+        'You choose the length: 3, 4 or 5 rounds',
         'Most points after the last round wins',
         'Level on points? Most wins, then most predictions made'
       ]
@@ -116,7 +116,7 @@ const content: AudienceContent = {
   weekly: {
     heading: 'What you actually do',
     items: [
-      'Set it up once and choose 2, 3 or 4 rounds',
+      'Set it up once and choose 3, 4 or 5 rounds',
       'Send the join link or code to your group, before round 1 locks',
       'Watch the table — the matches and results are ours to put in'
     ]

@@ -33,7 +33,7 @@ not knowing which game they are in or what to do next, not the server work.
 | Floor | **None since 3 / 1 / 0.** A total is the sum of its points. Under 3 / 1 / −1 it was floored at 0 after each round — §1.1 |
 | Lock | **One lock for the whole gameweek**, at `round.lock_time`, the same as LMS. Predictions can be changed until then |
 | Joining | **Exactly the LMS rule**: open until round 1 locks, then closed. See §6 |
-| Ending | **A number of rounds**, set by the organiser from a fixed list: **2, 3 or 4**, default 3 (`ENDING_CHOICES`; 2026-11-29, was 4, 6 or 8 from 2026-11-22). Most points after the last round wins. Points targets were withdrawn — §1.3 |
+| Ending | **A number of rounds**, set by the organiser from a fixed list: **3, 4 or 5**, default 3 (`ENDING_CHOICES`; 2026-12-01, was 2, 3 or 4 from 2026-11-29, and 4, 6 or 8 from 2026-11-22). Most points after the last round wins. Points targets were withdrawn — §1.3 |
 | Tie-break | Total, then **most wins**, then **most predictions made**. Still level → the win is shared |
 | Fixtures and results | **Fixture service only**, always. There is no organiser-managed Matchday |
 | Pricing | The same as LMS: one player is one place |
@@ -87,6 +87,9 @@ top two finish level on points in about 1 game in 20, which the tie-break settle
 without committing to most of a season: a short game at the least, a month at the most. Over
 fewer rounds the top finishes level more often; the tie-break still applies and a shared win is
 allowed. Games set up before keep their length — the list is checked only when an ending is set.
+
+**Then 3, 4 or 5, default still 3 (2026-12-01)**, at the launch to every organiser: two rounds was
+too short to be worth setting up.
 
 The two test competitions made before this (275, 281) keep `end_rule = 'points'`, and the
 completion check still ends them; nothing new can choose it.
@@ -159,7 +162,7 @@ cannot see Matchday data at all.
 |---|---|---|
 | `game_type` | varchar, not null, default `'lms'` | `CHECK (game_type IN ('lms','matchday'))` |
 | `end_rule` | varchar, null | `'rounds'`. `'points'` survives on two old test rows only (§1.3). Null for LMS |
-| `end_value` | integer, null | The number of rounds: 2, 3 or 4 (4, 6 or 8 before 2026-11-29) |
+| `end_value` | integer, null | The number of rounds: 3, 4 or 5 (2, 3 or 4 from 2026-11-29; 4, 6 or 8 before) |
 
 `competition_end_rule_check`: an LMS row carries neither value, a Matchday row must carry both
 (`end_value > 0`). `create-competition` and `update-competition` also hold them to the fixed

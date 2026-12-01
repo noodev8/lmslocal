@@ -405,7 +405,7 @@ export default function LandingPage() {
                   'Predict the winner of every match in the round',
                   'Points go on a league table',
                   'Nobody goes out',
-                  'You choose the length: 2, 3 or 4 rounds',
+                  'You choose the length: 3, 4 or 5 rounds',
                 ].map((line) => (
                   <li key={line} className="flex items-baseline gap-3">
                     <span aria-hidden="true" className={TICK}>

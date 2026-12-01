@@ -17,7 +17,7 @@ Request Payload:
   "lives_per_player": 1,                   // integer, optional - 0 (knockout) or 1 (only if not started)
   "no_team_twice": false,                  // boolean, optional - Allow team reuse setting (only if not started)
   "end_rule": "rounds",                    // string, optional, Matchday only - 'rounds', the only choice (only if not started)
-  "end_value": 3                           // integer, optional, Matchday only - 2, 3 or 4 rounds (only if not started)
+  "end_value": 3                           // integer, optional, Matchday only - 3, 4 or 5 rounds (only if not started)
 }
 
 Success Response (ALWAYS HTTP 200):

@@ -48,7 +48,7 @@ const ROUND = [
 const ENDING = [
   {
     title: 'A set number of rounds',
-    body: 'The organiser chooses 2, 3 or 4 rounds when they set it up. Whoever has the most points after the last round wins.'
+    body: 'The organiser chooses 3, 4 or 5 rounds when they set it up. Whoever has the most points after the last round wins.'
   },
   {
     title: 'Level on points',

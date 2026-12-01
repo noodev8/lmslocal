@@ -179,11 +179,14 @@ at the top; the tie-break (wins, then predictions made) settles most, and a shar
 Games created before keep their length - the list is only checked when an ending is set.
 The web offers the same list from lmslocal-web/src/lib/games.ts - change both together.
 
+3, 4 or 5 since 2026-12-01 (Andreas), default still 3, at the launch to every organiser. Two
+rounds was too short to be worth setting up; five gives the longer option a little more room.
+
 end_rule 'points' is still valid in the column, and settleMatchdayRound still ends such a game,
 for the two test competitions created before this. Nothing new can choose it.
 */
 const ENDING_CHOICES = {
-  rounds: [2, 3, 4]
+  rounds: [3, 4, 5]
 };
 
 /**
@@ -197,7 +200,7 @@ const ENDING_CHOICES = {
 function endingProblem(endRule, endValue) {
   const choices = ENDING_CHOICES.rounds;
   if (endRule !== 'rounds' || !choices.includes(Number(endValue))) {
-    // "2, 3 or 4"
+    // "3, 4 or 5"
     return `Choose how many rounds the game lasts: ${choices.slice(0, -1).join(', ')} or ${choices[choices.length - 1]}`;
   }
   return null;

@@ -34,7 +34,7 @@ Request Payload:
   "end_rule": "rounds",                        // string, Matchday only, required there - 'rounds',
                                                //   the only choice ('points' withdrawn 2026-11-22)
   "end_value": 3                               // integer, Matchday only, required there - the number
-                                               //   of rounds (2, 3 or 4): ENDING_CHOICES in matchdayScoring.js
+                                               //   of rounds (3, 4 or 5): ENDING_CHOICES in matchdayScoring.js
 }
 
 Success Response (ALWAYS HTTP 200):
