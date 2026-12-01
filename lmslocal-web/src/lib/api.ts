@@ -154,6 +154,9 @@ export interface CreditPurchase {
 }
 
 export interface CreditBillingHistoryItem {
+  /** 'promotion' is free credits given by an admin (grant-promotion-credits); pack_name is its name. */
+  source: 'purchase' | 'promotion';
+  /** Unique only together with source - purchases and promotions come from different tables. */
   id: number;
   pack_type: string;
   pack_name: string;
@@ -162,7 +165,7 @@ export interface CreditBillingHistoryItem {
   original_price: number | null;     // Price before discount (null if no promo)
   discount_amount: number | null;    // Discount applied (null if no promo)
   promo_code: string | null;         // Promo code used (null if none)
-  stripe_session_id: string;
+  stripe_session_id: string | null;  // Null for a promotion
   purchased_at: string;
 }
 

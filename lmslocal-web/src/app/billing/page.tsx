@@ -402,7 +402,7 @@ export default function BillingPage() {
         {/* ---------------------------------------------------------- history */}
         <section className="mt-14">
           <h2 className="font-display text-4xl font-semibold uppercase leading-[0.9] text-ink sm:text-5xl">
-            Purchases
+            Credits added
           </h2>
 
           {purchases.length === 0 ? (
@@ -426,7 +426,7 @@ export default function BillingPage() {
                 </thead>
                 <tbody>
                   {purchases.map((purchase) => (
-                    <tr key={purchase.id} className="border-b border-ink/30 last:border-b-0">
+                    <tr key={`${purchase.source}-${purchase.id}`} className="border-b border-ink/30 last:border-b-0">
                       <td className="py-4 pr-4 align-top font-data text-[15px] text-ink">
                         {formatDate(purchase.purchased_at)}
                       </td>
@@ -437,8 +437,10 @@ export default function BillingPage() {
                         +{purchase.credits_purchased}
                       </td>
                       <td className="py-4 pr-4 align-top">
+                        {/* A promotion (free credits from us) says Free rather than £0.00, so it
+                            reads as a gift and not a purchase that cost nothing. */}
                         <span className="font-data text-[15px] text-ink">
-                          &pound;{purchase.paid_amount.toFixed(2)}
+                          {purchase.source === 'promotion' ? 'Free' : <>&pound;{purchase.paid_amount.toFixed(2)}</>}
                         </span>
                         {purchase.promo_code && purchase.original_price && (
                           <span className="mt-1 block font-data text-[13px] text-ink-fade">

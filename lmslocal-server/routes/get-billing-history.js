@@ -3,7 +3,8 @@
 API Route: get-billing-history
 =======================================================================================================================================
 Method: POST
-Purpose: Retrieve user's credit purchase history for billing page display
+Purpose: Retrieve the credits added to a user's account - bought, or given in a promotion - for
+         the billing page
 =======================================================================================================================================
 Request Payload:
 {} // Empty - user identified from JWT token
@@ -13,7 +14,9 @@ Success Response (ALWAYS HTTP 200):
   "return_code": "SUCCESS",
   "purchases": [
     {
-      "id": 123,                                // integer, purchase ID
+      "source": "purchase",                     // string, 'purchase' (Stripe) or 'promotion' (free)
+      "id": 123,                                // integer, purchase ID - or credit_transactions ID
+                                                //   for a promotion; unique only with source
       "pack_type": "popular_40",                // string, pack identifier
       "pack_name": "Popular Pack",              // string, friendly pack name
       "credits_purchased": 40,                  // integer, credits in pack
@@ -21,8 +24,21 @@ Success Response (ALWAYS HTTP 200):
       "original_price": 20.00,                  // number, price before discount (null if no promo)
       "discount_amount": 2.00,                  // number, discount applied (null if no promo)
       "promo_code": "BLACKFRIDAY",              // string, promo code used (null if none)
-      "stripe_session_id": "cs_test_...",       // string, Stripe session ID
+      "stripe_session_id": "cs_test_...",       // string, Stripe session ID (null for a promotion)
       "purchased_at": "2025-03-15T10:30:00Z"    // string, ISO datetime
+    },
+    {
+      "source": "promotion",
+      "id": 812,
+      "pack_type": "promotion",
+      "pack_name": "Matchday beta - free credits",  // the promotion's name, written for the organiser
+      "credits_purchased": 35,
+      "paid_amount": 0,
+      "original_price": null,
+      "discount_amount": null,
+      "promo_code": null,
+      "stripe_session_id": null,
+      "purchased_at": "2026-12-01T16:00:00Z"
     }
   ]
 }
@@ -39,8 +55,11 @@ Return Codes:
 "SERVER_ERROR"           - Unexpected server error
 =======================================================================================================================================
 Business Logic:
-- Returns all credit purchases for authenticated user
-- Orders by most recent first (created_at DESC)
+- Returns all credit purchases for authenticated user, and every promotion grant
+  (credit_transactions, transaction_type 'promotion', written by /admin/grant-promotion-credits)
+  so an organiser can see where free credits came from (2026-12-01). Promotions stay out of
+  credit_purchases, which is spend - they are merged here, for display only
+- Orders by most recent first (created_at DESC), across both kinds
 - Includes promo code information if discount was applied
 - Shows original price and discount amount for transparency
 - Empty array if no purchases found (not an error)
@@ -90,6 +109,7 @@ router.post('/', verifyToken, async (req, res) => {
       const packName = packConfig ? packConfig.name : purchase.pack_type;
 
       return {
+        source: 'purchase',
         id: purchase.id,
         pack_type: purchase.pack_type,
         pack_name: packName,
@@ -103,10 +123,40 @@ router.post('/', verifyToken, async (req, res) => {
       };
     });
 
-    // Return success with purchases array (empty array if no purchases)
+    /*
+    Promotion grants, so free credits are not an unexplained jump in the balance. Read from the
+    ledger rather than credit_purchases because credit_purchases is spend and must stay real money.
+    The description is the promotion's name, which grant-promotion-credits requires to be written
+    for the organiser to read, so it is shown as it is.
+    */
+    const promotionsResult = await query(`
+      SELECT id, amount, description, created_at
+      FROM credit_transactions
+      WHERE user_id = $1
+        AND transaction_type = 'promotion'
+    `, [userId]);
+
+    const promotions = promotionsResult.rows.map(grant => ({
+      source: 'promotion',
+      id: grant.id,
+      pack_type: 'promotion',
+      pack_name: grant.description,
+      credits_purchased: grant.amount,
+      paid_amount: 0,
+      original_price: null,
+      discount_amount: null,
+      promo_code: null,
+      stripe_session_id: null,
+      purchased_at: grant.created_at
+    }));
+
+    const history = [...purchases, ...promotions]
+      .sort((a, b) => new Date(b.purchased_at) - new Date(a.purchased_at));
+
+    // Return success with the merged list (empty array if nothing was ever added)
     return res.json({
       return_code: 'SUCCESS',
-      purchases: purchases
+      purchases: history
     });
 
   } catch (error) {
