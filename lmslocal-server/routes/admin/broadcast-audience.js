@@ -16,8 +16,9 @@ is the point of showing both.
 =======================================================================================================================================
 Request Payload:
 {
-  "audience": "active",                // string, required - "active", "all" or "competition"
-  "competition_id": 210                // integer, required when audience is "competition"
+  "audience": "active",                // string, required - "active", "all", "competition" or "users"
+  "competition_id": 210,               // integer, required when audience is "competition"
+  "user_ids": [1003, 1515]             // integer[], required when audience is "users" - 1 to 200
 }
 
 Success Response (ALWAYS HTTP 200):
@@ -27,7 +28,8 @@ Success Response (ALWAYS HTTP 200):
   "total_count": 216,                  // integer, before opt-outs
   "opted_out_count": 29,               // integer, the difference
   "send_cap": 80,                      // integer, how many go out in one press
-  "sample": [                          // array, first few recipients for a sanity check
+  "sample": [                          // array, first few recipients for a sanity check - every
+                                       //   recipient for "users", so the chosen list can be read back
     { "user_id": 50, "display_name": "Andreas", "email": "a@example.com" }
   ]
 }
@@ -50,7 +52,7 @@ Return Codes:
 const express = require('express');
 const { query } = require('../../database');
 const { verifyAdminToken } = require('../../middleware/admin-auth');
-const { findRecipients, AUDIENCES, isAudience, activeSql, SEND_CAP } = require('../../services/broadcast');
+const { findRecipients, AUDIENCES, isAudience, parseUserIds, MAX_CHOSEN_USERS, activeSql, SEND_CAP } = require('../../services/broadcast');
 const { logApiCall } = require('../../utils/apiLogger');
 
 const router = express.Router();
@@ -61,12 +63,12 @@ router.post('/', verifyAdminToken, async (req, res) => {
   logApiCall('admin/broadcast-audience');
 
   try {
-    const { audience, competition_id } = req.body;
+    const { audience, competition_id, user_ids } = req.body;
 
     if (!isAudience(audience)) {
       return res.json({
         return_code: 'VALIDATION_ERROR',
-        message: 'audience must be "active", "all" or "competition"'
+        message: 'audience must be "active", "all", "competition" or "users"'
       });
     }
 
@@ -77,14 +79,29 @@ router.post('/', verifyAdminToken, async (req, res) => {
       });
     }
 
-    const recipients = await findRecipients({ audience, competition_id });
+    const chosenIds = audience === AUDIENCES.USERS ? parseUserIds(user_ids) : null;
+    if (audience === AUDIENCES.USERS && !chosenIds) {
+      return res.json({
+        return_code: 'VALIDATION_ERROR',
+        message: `user_ids must be a list of 1 to ${MAX_CHOSEN_USERS} user ids`
+      });
+    }
+
+    const recipients = await findRecipients({ audience, competition_id, user_ids: chosenIds });
 
     /*
     The same population without the opt-out clause, so the screen can say "187 of 216" rather than
     just 187. Deliberately a separate count rather than something findRecipients returns: that
     function's job is who may be emailed, and it should not grow a second meaning.
     */
-    const totalResult = audience === AUDIENCES.COMPETITION
+    const totalResult = audience === AUDIENCES.USERS
+      ? await query(`
+          SELECT COUNT(*) AS total FROM app_user u
+          WHERE u.id = ANY($1::int[])
+            AND u.email IS NOT NULL AND u.email != ''
+            AND u.email NOT LIKE '%@lms-guest.com'
+        `, [chosenIds])
+      : audience === AUDIENCES.COMPETITION
       ? await query(`
           SELECT COUNT(DISTINCT u.id) AS total
           FROM competition_user cu
@@ -108,7 +125,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
       total_count: total,
       opted_out_count: Math.max(total - recipients.length, 0),
       send_cap: SEND_CAP,
-      sample: recipients.slice(0, SAMPLE_SIZE).map((r) => ({
+      sample: (audience === AUDIENCES.USERS ? recipients : recipients.slice(0, SAMPLE_SIZE)).map((r) => ({
         user_id: r.user_id,
         display_name: r.user_display_name,
         email: r.user_email

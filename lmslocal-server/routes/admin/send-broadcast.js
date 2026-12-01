@@ -28,8 +28,9 @@ real harm. A mismatch is refused with both numbers.
 =======================================================================================================================================
 Request Payload:
 {
-  "audience": "active",                // string, required - "active", "all" or "competition"
+  "audience": "active",                // string, required - "active", "all", "competition" or "users"
   "competition_id": 210,               // integer, required when audience is "competition"
+  "user_ids": [1003, 1515],            // integer[], required when audience is "users" - 1 to 200
   "subject": "Scheduled maintenance",  // string, required
   "message": "We will be down...",     // string, required
   "test_mode": true,                   // boolean, optional - defaults to true
@@ -69,7 +70,7 @@ Return Codes:
 const express = require('express');
 const { query } = require('../../database');
 const { verifyAdminToken } = require('../../middleware/admin-auth');
-const { findRecipients, queueRecipient, AUDIENCES, isAudience, SEND_CAP } = require('../../services/broadcast');
+const { findRecipients, queueRecipient, AUDIENCES, isAudience, parseUserIds, MAX_CHOSEN_USERS, SEND_CAP } = require('../../services/broadcast');
 const { sendBroadcastEmail } = require('../../services/emailService');
 const { logApiCall } = require('../../utils/apiLogger');
 
@@ -81,14 +82,19 @@ router.post('/', verifyAdminToken, async (req, res) => {
   logApiCall('admin/send-broadcast');
 
   try {
-    const { audience, competition_id, subject, message, test_mode, confirm_count } = req.body;
+    const { audience, competition_id, user_ids, subject, message, test_mode, confirm_count } = req.body;
 
     if (!isAudience(audience)) {
-      return res.json({ return_code: 'VALIDATION_ERROR', message: 'audience must be "active", "all" or "competition"' });
+      return res.json({ return_code: 'VALIDATION_ERROR', message: 'audience must be "active", "all", "competition" or "users"' });
     }
 
     if (audience === AUDIENCES.COMPETITION && !Number.isInteger(competition_id)) {
       return res.json({ return_code: 'VALIDATION_ERROR', message: 'competition_id is required for a competition broadcast' });
+    }
+
+    const chosenIds = audience === AUDIENCES.USERS ? parseUserIds(user_ids) : null;
+    if (audience === AUDIENCES.USERS && !chosenIds) {
+      return res.json({ return_code: 'VALIDATION_ERROR', message: `user_ids must be a list of 1 to ${MAX_CHOSEN_USERS} user ids` });
     }
 
     const cleanSubject = typeof subject === 'string' ? subject.trim() : '';
@@ -106,7 +112,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
     const testMode = test_mode !== false;
     const scopedCompetition = audience === AUDIENCES.COMPETITION ? competition_id : null;
 
-    const recipients = await findRecipients({ audience, competition_id: scopedCompetition });
+    const recipients = await findRecipients({ audience, competition_id: scopedCompetition, user_ids: chosenIds });
 
     if (recipients.length === 0) {
       return res.json({

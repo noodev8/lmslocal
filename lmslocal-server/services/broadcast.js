@@ -17,6 +17,11 @@ Three audiences:
   ALL          - every account with a real email, minus opt-outs
   COMPETITION  - the members of one competition, minus opt-outs
 
+USERS (2026-12-01) is a hand-picked list of user ids, for a message meant for particular people -
+first, the Matchday beta announcement to twenty chosen organisers. No activity filter: the operator
+has already decided who it is for. Opt-outs still apply, as everywhere, with competition 0 as for
+the platform-wide audiences.
+
 ACTIVE was added 2026-11-28 and is the screen's default. Every other email already reaches only
 people in a live competition, so a broadcast to ALL was the one thing still mailing accounts last
 seen a season ago - about 180 of ~590 at the time. Old addresses are where bounces and spam
@@ -51,9 +56,27 @@ allowance and starve the reminders that actually matter that day.
 */
 const SEND_CAP = Number(process.env.BROADCAST_SEND_CAP || 80);
 
-const AUDIENCES = { ACTIVE: 'active', ALL: 'all', COMPETITION: 'competition' };
+const AUDIENCES = { ACTIVE: 'active', ALL: 'all', COMPETITION: 'competition', USERS: 'users' };
 
 const isAudience = (value) => Object.values(AUDIENCES).includes(value);
+
+/*
+The most ids a USERS broadcast takes. A chosen list is a handful of people; anything near the size
+of the platform is the ACTIVE or ALL audience typed out by hand, and should be sent as that.
+*/
+const MAX_CHOSEN_USERS = 200;
+
+/**
+ * The user_ids of a USERS broadcast, cleaned: whole positive numbers, each once, in the order given.
+ *
+ * @param {unknown} value - the request's user_ids
+ * @returns {number[]|null} the ids, or null if the value is not a usable list
+ */
+function parseUserIds(value) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_CHOSEN_USERS) return null;
+  if (!value.every((id) => Number.isInteger(id) && id > 0)) return null;
+  return [...new Set(value)];
+}
 
 /*
 How recent "involved lately" has to be for ACTIVE. Three months spans an international break and
@@ -95,12 +118,31 @@ function activeSql(userAlias) {
  * Who would receive this broadcast.
  *
  * @param {object} params
- * @param {string} params.audience - 'active', 'all' or 'competition'
+ * @param {string} params.audience - 'active', 'all', 'competition' or 'users'
  * @param {number|null} [params.competition_id] - required for the competition audience
+ * @param {number[]|null} [params.user_ids] - required for the users audience, from parseUserIds
  * @returns {Promise<Array>} recipient rows
  */
-async function findRecipients({ audience, competition_id = null }) {
+async function findRecipients({ audience, competition_id = null, user_ids = null }) {
   const group = groupFor(EMAIL_TYPE);
+
+  if (audience === AUDIENCES.USERS) {
+    const result = await query(`
+      SELECT
+        u.id           AS user_id,
+        u.email        AS user_email,
+        u.display_name AS user_display_name
+      FROM app_user u
+      WHERE u.id = ANY($2::int[])
+        AND u.email IS NOT NULL
+        AND u.email != ''
+        AND u.email NOT LIKE '%@lms-guest.com'
+        AND ${notOptedOutSql({ userColumn: 'u.id', competitionColumn: '0', groupParam: '$1' })}
+      ORDER BY u.id
+    `, [group, user_ids]);
+
+    return result.rows;
+  }
 
   if (audience === AUDIENCES.COMPETITION) {
     const result = await query(`
@@ -211,7 +253,9 @@ module.exports = {
   SEND_CAP,
   AUDIENCES,
   ACTIVE_MONTHS,
+  MAX_CHOSEN_USERS,
   isAudience,
+  parseUserIds,
   activeSql,
   findRecipients,
   buildTemplateData,

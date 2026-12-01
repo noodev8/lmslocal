@@ -4,7 +4,8 @@
 =======================================================================================================================================
 Admin Broadcast
 =======================================================================================================================================
-Purpose: Write a message and send it to active accounts, every subscribed account, or one competition's members.
+Purpose: Write a message and send it to active accounts, every subscribed account, one competition's
+         members, or a hand-picked list of people (by user id, 2026-12-01).
 
 A separate screen from /dashboard/emails, and separate routes behind it, because it is a different
 kind of thing. That screen sends an outline email whose recipients AND words both come from the
@@ -34,7 +35,7 @@ by accident.
 =======================================================================================================================================
 */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
   ArrowPathIcon,
@@ -69,12 +70,31 @@ const AUDIENCE_OPTIONS: { value: BroadcastAudience; label: string; hint: string 
     label: 'One competition',
     hint: 'The members of one competition.',
   },
+  {
+    value: 'users',
+    label: 'Chosen people',
+    hint: 'A list of user ids, for a message meant for particular people. Everyone on it is named below before you send.',
+  },
 ];
+
+/*
+The typed list, cleaned: every run of digits is an id, each once. Anything else is ignored rather
+than refused, so a list pasted from a spreadsheet or a query result works as it is - and the names
+read back under the count are the check that it was the list intended.
+*/
+function parseIds(text: string): number[] {
+  const ids = (text.match(/\d+/g) || []).map(Number).filter((n) => n > 0);
+  return Array.from(new Set(ids));
+}
 
 export default function BroadcastPage() {
   const [audience, setAudience] = useState<BroadcastAudience>('active');
   const [competitions, setCompetitions] = useState<AdminCompetition[]>([]);
   const [competitionId, setCompetitionId] = useState<number | null>(null);
+  const [idsText, setIdsText] = useState('');
+  // Joined into a string so the recount below fires when the ids change, not on every keystroke.
+  const idsKey = useMemo(() => parseIds(idsText).join(','), [idsText]);
+  const userIds = useMemo(() => (idsKey ? idsKey.split(',').map(Number) : []), [idsKey]);
 
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -112,6 +132,11 @@ export default function BroadcastPage() {
   */
   const loadCount = useCallback(async () => {
     if (audience === 'competition' && !competitionId) return;
+    if (audience === 'users' && userIds.length === 0) {
+      setCounts(null);
+      setConfirming(false);
+      return;
+    }
 
     setCountLoading(true);
     setCounts(null);
@@ -119,7 +144,8 @@ export default function BroadcastPage() {
     try {
       const res = await adminApi.broadcastAudience(
         audience,
-        audience === 'competition' ? competitionId : null
+        audience === 'competition' ? competitionId : null,
+        audience === 'users' ? userIds : null
       );
       if (res.return_code === 'SUCCESS') {
         setCounts(res);
@@ -132,7 +158,7 @@ export default function BroadcastPage() {
     } finally {
       setCountLoading(false);
     }
-  }, [audience, competitionId]);
+  }, [audience, competitionId, userIds]);
 
   useEffect(() => {
     loadCount();
@@ -153,6 +179,7 @@ export default function BroadcastPage() {
       const res = await adminApi.sendBroadcast({
         audience,
         competitionId: audience === 'competition' ? competitionId : null,
+        userIds: audience === 'users' ? userIds : null,
         subject: subject.trim(),
         message: message.trim(),
         testMode,
@@ -190,7 +217,7 @@ export default function BroadcastPage() {
 
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600">
-          A message from us, to active players, everyone, or one competition. Anyone who has unsubscribed from
+          A message from us, to active players, everyone, one competition, or people you choose. Anyone who has unsubscribed from
           Info is excluded automatically.
         </p>
 
@@ -229,6 +256,16 @@ export default function BroadcastPage() {
             </select>
           )}
 
+          {audience === 'users' && (
+            <textarea
+              value={idsText}
+              onChange={(e) => setIdsText(e.target.value)}
+              placeholder="User ids, separated by commas, spaces or new lines"
+              rows={3}
+              className="mt-3 w-full rounded border border-slate-300 px-3 py-2 font-mono text-sm"
+            />
+          )}
+
           <div className="mt-4 flex items-center gap-2 rounded bg-slate-50 px-3 py-3 text-sm">
             <UsersIcon className="h-5 w-5 shrink-0 text-slate-500" />
             {countLoading ? (
@@ -252,7 +289,15 @@ export default function BroadcastPage() {
 
           {counts?.sample && counts.sample.length > 0 && (
             <p className="mt-2 text-xs text-slate-500">
-              For example: {counts.sample.map((s) => s.display_name).join(', ')}…
+              {audience === 'users'
+                ? <>Going to: {counts.sample.map((s) => `${s.display_name} (${s.user_id})`).join(', ')}</>
+                : <>For example: {counts.sample.map((s) => s.display_name).join(', ')}…</>}
+            </p>
+          )}
+          {audience === 'users' && counts && userIds.length > recipientCount && (
+            <p className="mt-1 text-xs text-amber-700">
+              {userIds.length - recipientCount} of the {userIds.length} ids typed will not get it - unknown,
+              a guest account, or unsubscribed.
             </p>
           )}
         </section>

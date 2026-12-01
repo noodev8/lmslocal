@@ -1015,8 +1015,9 @@ export type SendEmailsResponse = ApiResponse & {
   push_failed_count?: number;
 };
 
-/* 'active' = involved in the last 3 months or in a running competition (services/broadcast.js). */
-export type BroadcastAudience = 'active' | 'all' | 'competition';
+/* 'active' = involved in the last 3 months or in a running competition (services/broadcast.js).
+   'users' = a hand-picked list of user ids. */
+export type BroadcastAudience = 'active' | 'all' | 'competition' | 'users';
 
 export type BroadcastAudienceResponse = ApiResponse & {
   /* Who would actually be emailed, after opt-outs. */
@@ -1456,11 +1457,13 @@ export const adminApi = {
 
   broadcastAudience: async (
     audience: BroadcastAudience,
-    competitionId: number | null
+    competitionId: number | null,
+    userIds: number[] | null = null
   ): Promise<BroadcastAudienceResponse> => {
     const response = await api.post<BroadcastAudienceResponse>('/admin/broadcast-audience', {
       audience,
       competition_id: competitionId,
+      user_ids: userIds,
     });
     return response.data;
   },
@@ -1472,6 +1475,7 @@ export const adminApi = {
   sendBroadcast: async (params: {
     audience: BroadcastAudience;
     competitionId: number | null;
+    userIds: number[] | null;
     subject: string;
     message: string;
     testMode: boolean;
@@ -1480,6 +1484,7 @@ export const adminApi = {
     const response = await api.post<SendBroadcastResponse>('/admin/send-broadcast', {
       audience: params.audience,
       competition_id: params.competitionId,
+      user_ids: params.userIds,
       subject: params.subject,
       message: params.message,
       test_mode: params.testMode,
