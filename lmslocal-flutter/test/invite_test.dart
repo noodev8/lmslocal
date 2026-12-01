@@ -34,6 +34,25 @@ void main() {
       expect(message, isNot(contains('£')));
     });
 
+    test('a Matchday invitation speaks Matchday, never LMS', () {
+      final message = buildInviteMessage(
+        competitionName: 'Predictor league',
+        joinUrl: 'https://www.lmslocal.co.uk/join/94300',
+        lockTime: DateTime(2026, 12, 5, 12, 30),
+        gameType: 'matchday',
+        endRule: 'rounds',
+        endValue: 4,
+      );
+
+      expect(message, startsWith('Predictor league — Matchday'));
+      expect(message, contains('Predict the winner of every match each round.'));
+      expect(message, contains('Win +3 · Draw +1 · Lose 0.'));
+      expect(message, contains('Most points after 4 rounds wins.'));
+      expect(message, isNot(contains('Last Man Standing')));
+      expect(message, isNot(contains('Pick')));
+      expect(message, isNot(contains("you're out")));
+    });
+
     test('drops the deadline rather than promising something vague', () {
       final message = buildInviteMessage(
         competitionName: 'The Red Barn',

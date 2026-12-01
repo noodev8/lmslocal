@@ -266,12 +266,15 @@ class InviteBlock extends StatelessWidget {
       lockTime: competition.currentRoundLockTime,
       entryFee: competition.entryFee,
       prizeStructure: competition.prizeStructure,
+      gameType: competition.gameType,
+      endRule: competition.endRule,
+      endValue: competition.endValue,
     );
 
     await SharePlus.instance.share(
       ShareParams(
         text: message,
-        subject: '${competition.name} — Last Man Standing',
+        subject: inviteSubject(competition.name, competition.gameType),
         sharePositionOrigin: box == null
             ? null
             : box.localToGlobal(Offset.zero) & box.size,

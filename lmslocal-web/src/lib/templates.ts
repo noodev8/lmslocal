@@ -25,6 +25,9 @@
  * - [ENTRY_DETAILS] - Entry fee and prize structure (formatted based on competition settings)
  */
 
+import type { GameType, MatchdayEndRule } from '@/lib/api';
+import { MATCHDAY_SCORING, endingLabel } from '@/lib/games';
+
 export interface Template {
   id: string;
   name: string;
@@ -443,9 +446,37 @@ export function buildJoinUrl(inviteCode: string): string {
 }
 
 /**
- * The invitation message, built from the same `pre_launch_1` template the promote screen renders.
- * The game dashboard used to hold its own copy of this text, which drifted; anything that offers
- * an invitation to share should come through here.
+ * Matchday's invitation (2026-12-01). The same shape as `pre_launch_1` - name and game, how it is
+ * played, the link, the money, the deadline - in Matchday's words only (docs/matchday.md §2).
+ * Until this existed every Matchday invitation said "Last Man Standing" and gave the LMS rules.
+ *
+ * Kept out of `templates` on purpose: the promote screen lists that array and its other templates
+ * are LMS-worded. The app's copy is `lmslocal-flutter/lib/core/game/invite.dart`; change both.
+ */
+const MATCHDAY_INVITATION = `[COMP_NAME] — Matchday
+
+Predict the winner of every match each round. [SCORING]. [ENDING]
+
+Join here: [JOIN_URL]
+
+[ENTRY_DETAILS]
+
+First round locks [PICK_DEADLINE].`;
+
+/**
+ * How a Matchday game is won, as one sentence. Every game since 2026-11-22 lasts a number of
+ * rounds; the two old test competitions with a points target read "First to 20 points wins."
+ */
+function matchdayEndingSentence(end_rule?: MatchdayEndRule | null, end_value?: number | null): string {
+  if (end_rule === 'rounds' && end_value) return `Most points after ${endingLabel(end_rule, end_value)} wins.`;
+  if (end_rule === 'points' && end_value) return `${endingLabel(end_rule, end_value)} wins.`;
+  return 'Most points wins.';
+}
+
+/**
+ * The invitation message: for LMS the same `pre_launch_1` template the promote screen renders, for
+ * Matchday MATCHDAY_INVITATION. The game dashboard used to hold its own copy of this text, which
+ * drifted; anything that offers an invitation to share should come through here.
  */
 export function buildInviteMessage(data: {
   competition_name: string;
@@ -453,11 +484,22 @@ export function buildInviteMessage(data: {
   lock_time?: string | null;
   entry_fee?: number | string | null;
   prize_structure?: string | null;
+  /** Unset is LMS, as everywhere. */
+  game_type?: GameType | null;
+  end_rule?: MatchdayEndRule | null;
+  end_value?: number | null;
 }): string {
-  const template = getTemplateById('pre_launch_1');
-  if (!template) return '';
+  let result: string;
+  if (data.game_type === 'matchday') {
+    result = MATCHDAY_INVITATION
+      .replace(/\[SCORING\]/g, MATCHDAY_SCORING)
+      .replace(/\[ENDING\]/g, matchdayEndingSentence(data.end_rule, data.end_value));
+  } else {
+    const template = getTemplateById('pre_launch_1');
+    if (!template) return '';
+    result = template.content;
+  }
 
-  let result = template.content;
   result = result.replace(/\[COMP_NAME\]/g, data.competition_name);
   result = result.replace(/\[JOIN_URL\]/g, data.join_url);
   result = result.replace(/\[ENTRY_DETAILS\]/g, formatEntryDetails(data.entry_fee, data.prize_structure));

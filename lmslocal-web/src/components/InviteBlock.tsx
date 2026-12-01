@@ -7,6 +7,8 @@ import { LABEL, EYEBROW, HEADING, PANEL, BTN_PRIMARY, BTN_OUTLINE } from '@/lib/
 import { joiningOpen } from '@/lib/roundState';
 import { buildInviteMessage, buildJoinUrl } from '@/lib/templates';
 import { formatLockTime } from '@/components/StartDateChooser';
+import { gameName } from '@/lib/games';
+import type { GameType, MatchdayEndRule } from '@/lib/api';
 
 /**
  * The link that gets people into the competition, on the screen they are already looking at.
@@ -34,6 +36,9 @@ export default function InviteBlock({
   lockTime,
   entryFee,
   prizeStructure,
+  gameType,
+  endRule,
+  endValue,
   onToast,
 }: {
   competitionName: string;
@@ -43,6 +48,10 @@ export default function InviteBlock({
   lockTime: string | null | undefined;
   entryFee?: number | string | null;
   prizeStructure?: string | null;
+  /** Which game the invitation describes. Unset is LMS, as everywhere. */
+  gameType?: GameType | null;
+  endRule?: MatchdayEndRule | null;
+  endValue?: number | null;
   onToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -88,6 +97,9 @@ export default function InviteBlock({
     lock_time: lockTime,
     entry_fee: entryFee,
     prize_structure: prizeStructure,
+    game_type: gameType,
+    end_rule: endRule,
+    end_value: endValue,
   });
 
   /**
@@ -101,7 +113,7 @@ export default function InviteBlock({
   const handleShare = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title: `${competitionName} — Last Man Standing`, text: inviteMessage });
+        await navigator.share({ title: `${competitionName} — ${gameName(gameType)}`, text: inviteMessage });
         return;
       } catch (error) {
         if ((error as DOMException)?.name === 'AbortError') return;

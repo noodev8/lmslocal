@@ -277,6 +277,9 @@ export default function MatchdayHome({ competition }: { competition: Competition
           lockTime={round?.lock_time}
           entryFee={competition.entry_fee}
           prizeStructure={competition.prize_structure}
+          gameType="matchday"
+          endRule={competition.end_rule}
+          endValue={competition.end_value}
           onToast={showToast}
         />
 
