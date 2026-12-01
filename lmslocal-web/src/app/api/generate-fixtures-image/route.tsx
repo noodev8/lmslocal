@@ -15,7 +15,8 @@ Request Payload:
   "fixtures": [                             // array, required
     { "home": "Brighton", "away": "Leeds" },
     { "home": "Burnley", "away": "Arsenal" }
-  ]
+  ],
+  "gameType": "matchday"                    // string, optional - 'lms' (default) or 'matchday'
 }
 
 Success Response:
@@ -46,7 +47,13 @@ export async function POST(req: NextRequest) {
   try {
     // Parse request body
     const body = await req.json();
-    const { competitionName, roundNumber, lockTime, fixtures } = body;
+    const { competitionName, roundNumber, lockTime, fixtures, gameType } = body;
+
+    // Matchday's player predicts every match, so the call to action is its own, and it says
+    // "matches" (design-system §9). Unset is LMS, so existing callers are unchanged.
+    const isMatchday = gameType === 'matchday';
+    const title = isMatchday ? `ROUND ${roundNumber} MATCHES` : `ROUND ${roundNumber} FIXTURES`;
+    const callToAction = isMatchday ? 'PREDICT THE WINNER OF EVERY MATCH' : 'JUST PICK A TEAM TO WIN';
 
     // Validate required fields
     if (!competitionName || !roundNumber || !lockTime || !fixtures) {
@@ -126,7 +133,7 @@ export async function POST(req: NextRequest) {
                 letterSpacing: '0.05em'
               }}
             >
-              ROUND {roundNumber} FIXTURES
+              {title}
             </div>
 
             {/* Lock Time */}
@@ -186,7 +193,7 @@ export async function POST(req: NextRequest) {
                 letterSpacing: '0.05em'
               }}
             >
-              JUST PICK A TEAM TO WIN
+              {callToAction}
             </div>
 
             {/* LMSLocal Branding */}

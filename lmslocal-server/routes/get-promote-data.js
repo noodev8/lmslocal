@@ -82,15 +82,18 @@ Error Response (ALWAYS HTTP 200):
 }
 
 {
-  "return_code": "UNAUTHORIZED",
-  "message": "You are not the organizer of this competition"
+  "return_code": "FORBIDDEN",
+  "message": "You do not have permission to access promotion features for this competition"
 }
 =======================================================================================================================================
 Return Codes:
 "SUCCESS"
 "MISSING_FIELDS"
 "NOT_FOUND"
-"UNAUTHORIZED"
+"FORBIDDEN"                - signed in, but neither the organiser nor given the promote permission.
+                             Was UNAUTHORIZED until 2026-12-01, which the web reads as an expired
+                             session and signs the user out
+"UNAUTHORIZED"             - missing or invalid token
 "SERVER_ERROR"
 =======================================================================================================================================
 */
@@ -140,7 +143,7 @@ router.post('/', verifyToken, async (req, res) => {
     const permission = await canManagePromote(user_id, competition_id);
     if (!permission.authorized) {
       return res.status(200).json({
-        return_code: 'UNAUTHORIZED',
+        return_code: 'FORBIDDEN',
         message: 'You do not have permission to access promotion features for this competition'
       });
     }

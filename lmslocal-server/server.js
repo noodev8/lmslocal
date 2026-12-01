@@ -58,6 +58,7 @@ const setPredictionRoute = require('./routes/set-prediction');
 const clearPredictionRoute = require('./routes/clear-prediction');
 const getPredictionsRoute = require('./routes/get-predictions');
 const getMatchdayTableRoute = require('./routes/get-matchday-table');
+const getMatchdayPromoteDataRoute = require('./routes/get-matchday-promote-data');
 const getRoundPredictionsRoute = require('./routes/get-round-predictions');
 // Matchday Party (docs/matchday-party.md): its own tables, sharing nothing with competitions.
 const createPartyRoomRoute = require('./routes/create-mdparty-room');
@@ -454,6 +455,7 @@ app.use('/set-prediction', setPredictionRoute);
 app.use('/clear-prediction', clearPredictionRoute);
 app.use('/get-predictions', getPredictionsRoute);
 app.use('/get-matchday-table', getMatchdayTableRoute);
+app.use('/get-matchday-promote-data', getMatchdayPromoteDataRoute);
 app.use('/get-round-predictions', getRoundPredictionsRoute);
 // Matchday Party. Joining is public and reuses the join-code limit; the state poll has its own.
 app.use('/create-mdparty-room', createPartyRoomRoute);

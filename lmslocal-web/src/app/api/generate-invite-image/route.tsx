@@ -13,7 +13,9 @@ Request Payload:
   "inviteCode": "PREM2024",                 // string, required
   "lockTime": "Saturday 1st November @ 3:00PM", // string, optional
   "entryFee": 5.00,                         // number, optional
-  "prizeStructure": "Winner takes all"      // string, optional
+  "prizeStructure": "Winner takes all",     // string, optional
+  "gameType": "matchday"                    // string, optional - 'lms' (default) or 'matchday';
+                                            //   names the game and states its rule in its own words
 }
 
 Success Response:
@@ -36,6 +38,7 @@ Return Codes:
 
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
+import { gameName, MATCHDAY_SCORING } from '@/lib/games';
 
 // Using Node.js runtime for better dev stability
 export const runtime = 'nodejs';
@@ -44,7 +47,15 @@ export async function POST(req: NextRequest) {
   try {
     // Parse request body
     const body = await req.json();
-    const { competitionName, inviteCode, lockTime, entryFee, prizeStructure } = body;
+    const { competitionName, inviteCode, lockTime, entryFee, prizeStructure, gameType } = body;
+
+    // The game's name under the competition's, and its rule in its own words (docs/matchday.md
+    // §2). Unset is LMS, so every existing caller gets the image it always did.
+    const isMatchday = gameType === 'matchday';
+    const subtitle = gameName(isMatchday ? 'matchday' : 'lms').toUpperCase();
+    const tagline = isMatchday
+      ? `PREDICT EVERY MATCH · ${MATCHDAY_SCORING.toUpperCase()}`
+      : 'PICK A TEAM EACH ROUND - IF THEY WIN, YOU SURVIVE!';
 
     // Validate required fields
     if (!competitionName || !inviteCode) {
@@ -107,7 +118,7 @@ export async function POST(req: NextRequest) {
               {competitionName.toUpperCase()}
             </div>
 
-            {/* Last Man Standing subtitle */}
+            {/* The game's name */}
             <div
               style={{
                 display: 'flex',
@@ -118,7 +129,7 @@ export async function POST(req: NextRequest) {
                 letterSpacing: '0.05em'
               }}
             >
-              LAST MAN STANDING
+              {subtitle}
             </div>
           </div>
 
@@ -231,7 +242,7 @@ export async function POST(req: NextRequest) {
                 letterSpacing: '0.05em'
               }}
             >
-              PICK A TEAM EACH ROUND - IF THEY WIN, YOU SURVIVE!
+              {tagline}
             </div>
 
             {/* Divider line */}

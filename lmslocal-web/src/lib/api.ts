@@ -365,6 +365,58 @@ export interface MatchdayTable {
   table: MatchdayTableRow[];
 }
 
+/** A match as the Promote page quotes it. kickoff_time is ISO, formatted in UK time on the page. */
+export interface MatchdayPromoteMatch {
+  home_team: string;
+  away_team: string;
+  kickoff_time: string | null;
+}
+
+/** get-matchday-promote-data: what the Matchday Promote page writes its messages from. */
+export interface MatchdayPromoteData {
+  competition: {
+    id: number;
+    name: string;
+    status: string;
+    invite_code: string;
+    join_url: string;
+    game_url: string;
+    table_url: string;
+    total_players: number;
+    entry_fee: number | null;
+    prize_structure: string | null;
+    end_rule: MatchdayEndRule | null;
+    end_value: number | null;
+  };
+  /** The latest round; null before there is one. */
+  current_round: {
+    round_number: number;
+    lock_time: string | null;
+    is_locked: boolean;
+    match_count: number;
+    matches: MatchdayPromoteMatch[];
+  } | null;
+  /** "Predicted" is any prediction at all in current_round. */
+  prediction_stats: { players: number; predicted: number; not_predicted: number };
+  /** The latest round with any result in; null before the first. */
+  results_round: {
+    round_number: number;
+    settled: boolean;
+    best_points: number | null;
+    best_names: string[];
+    still_to_play: MatchdayPromoteMatch[];
+  } | null;
+  table: { rounds_settled: number; top: Array<{ position: number; display_name: string; total: number }> };
+  /** Only once the game is over. More than one name is a shared win. */
+  winners: { names: string[]; total: number } | null;
+  template_context: {
+    show_invitation: boolean;
+    show_reminder: boolean;
+    show_results: boolean;
+    show_final: boolean;
+  };
+}
+
 // Round interfaces
 export interface Round {
   id: number;
@@ -797,6 +849,11 @@ export const matchdayApi = {
   getRoundPredictions: (competition_id: number, round_number?: number) =>
     api.post<MatchdayRoundPredictions & { return_code: string; message?: string }>(
       '/get-round-predictions', round_number ? { competition_id, round_number } : { competition_id }
+    ),
+  // What the Promote page writes its messages from. Organiser or the promote permission only.
+  getPromoteData: (competition_id: number) =>
+    api.post<MatchdayPromoteData & { return_code: string; message?: string }>(
+      '/get-matchday-promote-data', { competition_id }
     ),
 };
 

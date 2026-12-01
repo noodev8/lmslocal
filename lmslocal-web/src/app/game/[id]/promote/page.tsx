@@ -16,6 +16,9 @@ import { promoteApi, roundApi, fixtureApi, Round } from '@/lib/api';
 import { templates, replaceTemplateVariables, Template } from '@/lib/templates';
 import { useToast, ToastContainer } from '@/components/Toast';
 import { LABEL, EYEBROW, HEADING, PANEL, BTN_OUTLINE, BTN_DARK } from '@/lib/design';
+import { useCompetitionGate } from '@/hooks/useCompetitionGate';
+import CompetitionUnavailable from '@/components/CompetitionUnavailable';
+import MatchdayPromote from '@/components/matchday/MatchdayPromote';
 
 interface PromoteData {
   competition: {
@@ -69,7 +72,34 @@ interface PromoteData {
   };
 }
 
+/*
+Branch once, at the top (docs/matchday.md §3.2). Everything below LmsPromotePage is Last Man
+Standing's - picks, survivors, eliminations - and Matchday has its own page in
+components/matchday/MatchdayPromote.tsx, fed by get-matchday-promote-data.
+*/
 export default function PromotePage() {
+  const params = useParams();
+  const competitionId = params.id as string;
+  const { competition, unavailable } = useCompetitionGate(competitionId);
+
+  if (unavailable) return <CompetitionUnavailable />;
+  if (!competition) {
+    return (
+      <div className="min-h-screen bg-stock font-body text-ink">
+        <main className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
+          <div className={`${PANEL} p-8 text-center`}>
+            <div className="mb-4 inline-flex h-8 w-8 animate-spin items-center justify-center rounded-full border-2 border-ink border-t-transparent" />
+            <p className={EYEBROW}>Loading</p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+  if (competition.game_type === 'matchday') return <MatchdayPromote competitionId={competitionId} />;
+  return <LmsPromotePage />;
+}
+
+function LmsPromotePage() {
   const router = useRouter();
   const params = useParams();
   const competitionId = params.id as string;

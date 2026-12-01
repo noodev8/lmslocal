@@ -438,8 +438,14 @@ of players × rounds - a hundred players over a 38-round season is under 4,000 r
 - Matchday pages: `/game/[id]/coupon` (the cards, §8.2) and `/game/[id]/table`.
 - LMS player pages (`pick`, `standings`, `player-results`) redirect to the game home when opened
   on a Matchday competition.
-- Shared organiser pages (`players`, `settings`, `promote`) stay shared, minus the LMS-only
-  fields: lives, re-buys, no-team-twice. `/game/[id]/round` shows the organiser a read-only
+- Shared organiser pages (`players`, `settings`) stay shared, minus the LMS-only fields: lives,
+  re-buys, no-team-twice.
+- `promote` branches at the top (2026-12-01): Matchday gets `components/matchday/MatchdayPromote.tsx`,
+  fed by `get-matchday-promote-data`, its messages written by `lib/matchdayMessages.ts` -
+  invitation, prediction reminder, round results (best score, top five, anything still to play)
+  and final table (a shared win names every winner). Then the join QR, and the invitation and
+  matches images in Matchday's words (`gameType` on both `/api/generate-*-image` routes). The LMS
+  page is unchanged. `/game/[id]/round` shows the organiser a read-only
   Matchday view; there is nothing for them to enter.
 
 ### 8.5 Design system
@@ -571,7 +577,7 @@ competitions are separate group chats.
 | Created comp, Empty comp | Both games; the copy is game-neutral (Created comp swaps "their pick" for "their predictions") |
 | Round report (`organiser_round`), Nudge (`organiser_nudge`) | Own finder and template. "Still to pick" is **no prediction at all this round**, the pick reminder's rule. The report's summary is the last round's best score and the top of the table. No guest section (§6). Both kept, chosen per week, as for LMS |
 | Hint: personal names | Both games (`matchday: true` in `services/hints.js`) |
-| Hint: promote | **LMS only** - the Promote page is LMS-worded (picks, "unlucky pick"). A Matchday Promote page is a gap |
+| Hint: promote | **LMS only** for now. The Matchday Promote page exists since 2026-12-01 and the hint's copy is true of it; turning it on (`matchday: true` in `services/hints.js`) emails real Matchday organisers, so it waits for a decision |
 | Hint: result mid-round, Fixture / Result reminder | Not applicable: organiser-entered results only, and Matchday is always the fixture service |
 | Join blocked | Already game-neutral |
 
@@ -672,7 +678,16 @@ competitions are separate group chats.
    `lmslocal-marketing/social/og-join.html` (rebuilt `og-join.png`) name neither game, because
    the preview is static and one link can be to either. The page names the game on opening.
 
-   **Open:** the promote page and leaflets have not been checked for LMS wording.
+   **The invitation message is per game** (2026-12-01): `buildInviteMessage` in
+   `lmslocal-web/src/lib/templates.ts` (`MATCHDAY_INVITATION`) and `lmslocal-flutter/lib/core/game/
+   invite.dart`, with the share sheet's subject. Until then a Matchday invitation said "Last Man
+   Standing" and gave the LMS rules.
+
+   **The Promote page is per game** (2026-12-01), §8.4.
+
+   **Open, checked 2026-12-01:** `/leaflet/[competitionId]` prints the LMS rules - left, as a
+   leaflet is a manual extra. The manual `load-competition-announcement` blast says "a new Last
+   Man Standing competition".
 4. **Admin.** Game column and filter on the Competitions screen. (The push row report went in
    with phase 2.)
 5. **Matchday emails** (§9.1: the pick reminder built 2026-11-26, Round Over next). Then the app, by sending `X-Game-Types` from a new version. **Everything
