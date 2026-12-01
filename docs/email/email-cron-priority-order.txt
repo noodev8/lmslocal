@@ -56,8 +56,9 @@
 #
 # WHY THE ORDER MATTERS. Magic send (services/emailQuiet.js) marks anyone emailed in the last 48
 # hours as sent rather than emailing them again, so whichever email runs first takes the collisions
-# and the ones after it get whoever is left. Only organiser_nudge is exempt (section 15); for
-# everything else, moving a line up is the only way to promote an email.
+# and the ones after it get whoever is left. organiser_nudge (section 15) and pick_reminder
+# (section 4, since 2026-12-01) are exempt; for everything else, moving a line up is the only way
+# to promote an email.
 #
 # A '#' switches one off - no edit, no commit, no deploy, no restart. `crontab -l` is the only
 # honest answer to what is running; the admin screen cannot see this file.
@@ -112,9 +113,13 @@
 
 # ---------------------------------------------------------------------------------------------
 # 4. Player, Game - Pick reminder | Round locks within 30 hours, no pick made
-#    The only email with a hard deadline. A killed one can cost a player a life. Not first,
-#    because Welcome and Round Over above it carry the same deadline: anyone they kill out of this
-#    has just been told when picks close.
+#    The only email with a hard deadline. A killed one can cost a player a life.
+#
+#    EXEMPT FROM MAGIC SEND SINCE 2026-12-01. The old argument for leaving it exposed - Welcome
+#    and Round Over above it carry the same deadline - failed on midweek rounds: a Sunday-evening
+#    Round Over held every player until Tuesday evening, so a Tuesday-night lock was never chased.
+#    It is now always sent to anyone who qualifies, so its position no longer decides whether it
+#    goes. It still writes 'sent' rows, so it still suppresses the lines below it.
 #
 #    THE HOUR MATTERS, the position within the block much less. A round is only eligible inside
 #    REMINDER_WINDOW_HOURS of its lock, so under a daily cron it is chased on the one run that
@@ -220,7 +225,7 @@
 
 # ---------------------------------------------------------------------------------------------
 # 15. Organiser, Game - Organiser nudge | Round locks within 3h, 5+ AND 25%+ still to pick
-#     THE ONLY LINE OUTSIDE THE MORNING BLOCK, AND THE ONLY ONE EXEMPT FROM MAGIC SEND. Numbered
+#     THE ONLY LINE OUTSIDE THE MORNING BLOCK, AND EXEMPT FROM MAGIC SEND (with pick_reminder). Numbered
 #     last, but it is not ranked last - it is not ranked at all, and that is exactly why it is
 #     exempt. Everything above runs once between 08:00 and 09:05 BST, where running order IS
 #     priority. This runs hourly through the afternoon, because it fires three hours before a

@@ -122,8 +122,8 @@ async function sendToAll(entry, candidates, options = {}) {
   const skipped = [];
 
   /*
-  A catalog entry may opt out of the quiet period. One does - organiser_nudge - and the argument
-  is in services/emailQuiet.js under WHAT IS EXEMPT, AND WHY THAT IS NOT A PRIORITY FIELD.
+  A catalog entry may opt out of the quiet period. Two do - organiser_nudge and pick_reminder - and
+  the argument is in services/emailQuiet.js under WHAT IS EXEMPT, AND WHY THAT IS NOT A PRIORITY FIELD.
 
   ONE WAY ONLY. An exempt email is never suppressed BY the quiet period, but it still writes a
   'sent' row and so still suppresses everything after it. That asymmetry is deliberate: the

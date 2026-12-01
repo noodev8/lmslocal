@@ -25,7 +25,7 @@ Round Over sent at 2pm takes the collisions from anything sent that evening.
 
 The one exception, and it is the catalog's rather than this route's: an entry carrying
 `quietExempt` is never suppressed by the quiet period, from here or from the cron. organiser_nudge
-is the only one - see services/emailQuiet.js. For that email skipped_count below is always 0, so
+and pick_reminder are the two - see services/emailQuiet.js. For that email skipped_count below is always 0, so
 sent_count and candidate_count should agree.
 
 Two modes, and they are deliberately not the same code path:

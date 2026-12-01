@@ -122,7 +122,9 @@ interface OutlineEmail {
    * rule: it is once-ever and expires in days, Round Over recurs weekly and a lost one is still
    * followed by the pick reminder. Players 1-4, organisers 5-14 - organisers play in their own
    * competitions, so player emails take their slot too. Organiser nudge is last because it is
-   * exempt from the quiet period, so its place changes nothing.
+   * exempt from the quiet period, so its place changes nothing. Pick reminder is exempt too
+   * (2026-12-01): its place no longer decides whether it is sent, only which emails after it
+   * it suppresses.
    */
   priority?: number;
 }
@@ -171,7 +173,7 @@ const OUTLINE: OutlineEmail[] = [
     note: 'Locks within 3h — or the evening before, for a morning lock. 5+ and 25%+ still to pick (Matchday: no predictions yet)',
     focus: true,
     blurb:
-      'The organiser’s half of the pick reminder, sent after the player one has had its run so the number is what is LEFT. Two sections: guest picks only they can enter (a guest has no login, so pick_reminder never reaches them), then the real players to chase in the group chat. Once per competition per round — two competitions stalling means two emails. Exempt from magic send, the only email that is.',
+      'The organiser’s half of the pick reminder, sent after the player one has had its run so the number is what is LEFT. Two sections: guest picks only they can enter (a guest has no login, so pick_reminder never reaches them), then the real players to chase in the group chat. Once per competition per round — two competitions stalling means two emails. Exempt from magic send, as is the pick reminder.',
   },
   {
     key: 'organiser_round',

@@ -33,8 +33,8 @@ schedule out of services/emailCatalog.js. Priority is the operator's, per run.
 
 WHAT IS EXEMPT, AND WHY THAT IS NOT A PRIORITY FIELD (2026-08-28)
 
-One catalog entry carries `quietExempt: true` - organiser_nudge, and at the time of writing it is
-the only one. It is not a promotion; it is an email the crontab's mechanism cannot rank at all.
+Two catalog entries carry `quietExempt: true` - organiser_nudge, argued here, and pick_reminder,
+argued below. organiser_nudge's is not a promotion; it is an email the crontab's mechanism cannot rank at all.
 
 Every other sweep runs once, in a single block between 08:00 and 10:00, and within that block
 running order IS priority. organiser_nudge runs HOURLY THROUGH THE AFTERNOON, because it fires
@@ -58,7 +58,14 @@ THE EXEMPTION IS ONE WAY. Applied in sendToAll: an exempt email is never suppres
 period, but it writes an ordinary 'sent' row and so still suppresses whatever runs after it. It
 does not increase how often an organiser hears from us in total; it changes which email wins.
 
-BEFORE ADDING A SECOND ONE, check it against the actual test above - not "this email matters" (they
+THE SECOND EXEMPTION: pick_reminder (2026-12-01, Andreas). It passes on a different test - not
+crontab order, but cost. It is the one email with a hard deadline whose loss costs the player
+something in the game (a life in LMS, a round's points in Matchday), and the harmlessness argument
+above fails for it in practice: the Sunday-evening Round Over held every player in quiet until
+Tuesday evening, so a midweek round locking Tuesday night lost its only reminder for all of them,
+and the per-round queue guard meant nothing followed. Also one way.
+
+BEFORE ADDING A THIRD ONE, check it against the actual test above - not "this email matters" (they
 all do) but "the crontab's running order cannot express this email's priority". An email inside the
 morning block always has that mechanism available, so the honest fix there is to move its line up.
 

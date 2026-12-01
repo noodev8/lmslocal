@@ -84,8 +84,17 @@ const CATALOG = {
   from the same template data. Also on results (Round Over) and game_complete. services/emailPush.js has the rule -
   the push follows a SENT email and nothing else - and docs/mobile-notifications.md §1 the flow.
   */
+  /*
+  quietExempt since 2026-12-01 (Andreas). Not a crontab-order problem like organiser_nudge's: the
+  reminder carries the only hard deadline in the catalog, and killing it costs the player a life
+  (LMS) or a round's points (Matchday). The case that forced it: a Sunday-evening Round Over put
+  every player into quiet until Tuesday evening, so a midweek round locking Tuesday night lost its
+  only reminder for all of them. One way, as ever - it still writes a 'sent' row that suppresses
+  what runs after it.
+  */
   pick_reminder: {
     scoped: true,
+    quietExempt: true,
     service: pickReminder,
     build: buildPickReminderEmail,
     send: sendPickReminderEmail,
@@ -96,7 +105,7 @@ const CATALOG = {
   still to pick. Scoped, and the grain is the COMPETITION AND ROUND, not the organiser - somebody
   running two competitions that both stall has two group chats to post in.
 
-  quietExempt, and it is the ONLY entry that carries it. See services/emailQuiet.js for the
+  quietExempt, one of two entries that carry it (pick_reminder is the other). See services/emailQuiet.js for the
   argument; the short version is that magic send's priority mechanism is the crontab's running
   order, and this email runs hourly in the afternoon rather than in the morning block, so no line
   position can express its priority at all.
