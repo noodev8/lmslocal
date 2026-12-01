@@ -90,6 +90,9 @@ exists — query `information_schema`. Table names are singular (`app_user`, not
 - Win advances; draw or loss eliminates; a missed pick costs a life. Regulation time only.
 - LMS-only routes refuse a Matchday competition with `FORBIDDEN`. Matchday has no picks, lives
   or eliminations — see `docs/matchday.md`.
+- **Adding a third game type?** Read the note above `GAME_TYPES` in `services/gameType.js` first.
+  The create gate was built for one optional game; hiding a new one the obvious way takes Matchday
+  away from customers. Rebuild the gate then, as that note describes — do not patch it.
 
 ## Fixtures and results
 

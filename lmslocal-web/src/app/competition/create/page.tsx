@@ -100,6 +100,11 @@ export default function CreateCompetitionPage() {
   //
   // Hidden until the server says otherwise: the safe default is the old wizard. If the answer
   // arrives after an organiser has started typing, they keep the wizard they are using.
+  //
+  // BEFORE ADDING A THIRD GAME: this check and the hard-coded ['lms', 'matchday'] buttons below
+  // assume Matchday is the only optional game. Hiding a new game by editing them would take the
+  // question - and so Matchday - away from everyone. Read the note above GAME_TYPES in
+  // lmslocal-server/services/gameType.js first; the plan is to rebuild both from can_create_games.
   const offersGameChoice = user?.can_create_games?.includes('matchday') === true || offersParty;
   const nameTyped = Boolean(watchedValues.name);
   useEffect(() => {
@@ -300,6 +305,7 @@ export default function CreateCompetitionPage() {
               </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Which game">
+                {/* Hard-coded on purpose for now - see BEFORE ADDING A THIRD GAME above. */}
                 {(['lms', 'matchday'] as GameType[]).map((type) => {
                   const chosen = gameType === type;
                   return (

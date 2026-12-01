@@ -30,6 +30,26 @@ const { query } = require('../database');
 /*
 Every game the server knows, with the name players see. The keys are the stored values of
 competition.game_type and match its CHECK constraint; change the two together.
+
+!! BEFORE ADDING A THIRD GAME - READ THIS (2026-12-01, Andreas) !!
+
+The create gate below was written for exactly one optional game, and adding another the obvious
+way will quietly take Matchday away from customers. Matchday is open to every organiser and must
+stay open while a new game is hidden behind its own preview.
+
+  - gamesUserCanCreate returns a two-way ternary: Matchday or nothing. Bolting a second game onto
+    it (`newOpen ? ['lms','matchday','new'] : ['lms']`) makes Matchday depend on the NEW game's
+    gate, and create-competition then refuses Matchday with FORBIDDEN for everyone outside it.
+  - The web create wizard (lmslocal-web/src/app/competition/create/page.tsx) decides whether to
+    ask "Which game?" from `can_create_games.includes('matchday')`, and draws its game buttons
+    from a hard-coded ['lms', 'matchday'] rather than from can_create_games.
+  - There is no test framework, so nothing would catch either mistake before a customer did.
+
+Agreed then: do not patch it. Rebuild it when the new game starts - one gate per game in a table
+(e.g. { matchday: null, newgame: [50] }, null = open to all) that gamesUserCanCreate reads, the
+wizard drawing its options from can_create_games and asking whenever there is more than one, and
+a script in scripts/ that prints who can create what, run before any deploy that touches a gate.
+Matchday Party's host gate (PARTY_PREVIEW_HOST_IDS, services/mdParty.js) is separate and unaffected.
 */
 const GAME_TYPES = {
   lms: 'Last Man Standing',
