@@ -577,7 +577,7 @@ competitions are separate group chats.
 | Created comp, Empty comp | Both games; the copy is game-neutral (Created comp swaps "their pick" for "their predictions") |
 | Round report (`organiser_round`), Nudge (`organiser_nudge`) | Own finder and template. "Still to pick" is **no prediction at all this round**, the pick reminder's rule. The report's summary is the last round's best score and the top of the table. No guest section (§6). Both kept, chosen per week, as for LMS |
 | Hint: personal names | Both games (`matchday: true` in `services/hints.js`) |
-| Hint: promote | **LMS only** for now. The Matchday Promote page exists since 2026-12-01 and the hint's copy is true of it; turning it on (`matchday: true` in `services/hints.js`) emails real Matchday organisers, so it waits for a decision |
+| Hint: promote | **Both games** since 2026-12-01 (`matchday: true` in `services/hints.js`), once Matchday had its own Promote page (§8.4). The copy names no game |
 | Hint: result mid-round, Fixture / Result reminder | Not applicable: organiser-entered results only, and Matchday is always the fixture service |
 | Join blocked | Already game-neutral |
 

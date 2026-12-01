@@ -44,9 +44,11 @@ const HINT_SPACING_DAYS = 7;
 The hints themselves.
 
 `matchday: true` lets a Matchday competition qualify too (2026-11-26). Off by default, so a hint
-is LMS-only until someone has checked its copy and the page it links to against Matchday:
-promote_competition stays off because the Promote page is LMS-worded (picks, "unlucky pick"), and
-update_scores_mid_round_tip is for organiser-run results, which Matchday never has.
+is LMS-only until someone has checked its copy and the page it links to against Matchday.
+promote_competition is on since 2026-12-01: Matchday has its own Promote page (messages, images,
+QR, join link - everything the copy names), and the copy names no game. Before that it was off
+because the only Promote page was LMS-worded (picks, "unlucky pick").
+update_scores_mid_round_tip stays off: it is for organiser-run results, which Matchday never has.
 
 `extraSql` is ANDed into the candidate query and may only reference `c` (competition). Keep it to
 things that decide whether the advice is POSSIBLE for that organiser - not whether it is useful,
@@ -55,6 +57,8 @@ which is a judgement the email itself can make in a sentence.
 const HINTS = {
   promote_competition: {
     afterDays: 3,
+    // Both games link to /game/[id]/promote, which branches to each game's own page.
+    matchday: true,
     extraSql: null,
     subject: 'Getting players into your competition',
     heading: 'There is a page that writes your invites for you',
