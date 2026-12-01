@@ -96,7 +96,7 @@ export function formatKickoff(iso: string): string {
  * Points targets were withdrawn 2026-11-22 - simulated, "first to 20" ended in round 1 - and the
  * reasoning is in lmslocal-server/services/matchdayScoring.js, which enforces the same list.
  * Change both together. 3, 4 or 5 since 2026-12-01 (2, 3 or 4 from 2026-11-29, 4, 6 or 8 before),
- * default 3 - see matchdayScoring.js.
+ * default 4 since 2026-12-01 (was 3) - see matchdayScoring.js.
  */
 export const ROUND_CHOICES = [3, 4, 5] as const;
-export const DEFAULT_ROUNDS = 3;
+export const DEFAULT_ROUNDS = 4;
