@@ -48,8 +48,12 @@ not an edit on the VPS that leaves no trace - the same choice BOT_ORGANISER_IDS 
 
 What preview does NOT hide: competitions that already exist. A player invited into a test
 Matchday competition plays it like anyone would; the gate is on creating one.
+
+LAUNCHED 2026-12-01 (Andreas): null, so every organiser can create one. Still called a beta on the
+public pages, but nothing here restricts it. The gate stays in place so it can be narrowed again
+with a list of ids if the beta has to be pulled back.
 */
-const MATCHDAY_PREVIEW_ORGANISER_IDS = [50];
+const MATCHDAY_PREVIEW_ORGANISER_IDS = null;
 
 /**
  * The games this user may create a competition in. LMS always.

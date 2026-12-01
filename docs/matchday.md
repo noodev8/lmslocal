@@ -8,13 +8,12 @@ a league table of points.
 admin game column, Matchday emails other than the pick reminder (§9.1, built 2026-11-26). The app
 is built (2026-11-23) and not yet released.
 
-**IN PREVIEW: only organiser 50 can create a Matchday competition.** `MATCHDAY_PREVIEW_ORGANISER_IDS`
-in `services/gameType.js`. Everyone else gets the create wizard exactly as before - three steps, no
-"Which game?" - and `create-competition` refuses `matchday` from them with `FORBIDDEN`. The web
-learns which games a user may create from `user.can_create_games` on `get-user-dashboard`.
-**Launching is setting that constant to `null`**, in a commit of its own. What customers do see
-meanwhile: the game's name ("Last Man Standing") above each competition on the dashboard and as a
-row on the join page, and the game-neutral invite preview. "Matchday" is a working name; see §11.
+**OPEN TO EVERY ORGANISER SINCE 2026-12-01, STILL CALLED A BETA.** `MATCHDAY_PREVIEW_ORGANISER_IDS`
+in `services/gameType.js` is `null`, so the create wizard asks "Which game?" of everyone and
+`create-competition` accepts `matchday` from anyone. The web learns which games a user may create
+from `user.can_create_games` on `get-user-dashboard`. The gate is kept, not deleted: a list of ids
+narrows it again if the beta has to be pulled back. Until 2026-12-01 only organiser 50 could create
+one. "Matchday" is a working name; see §11.
 
 This doc is the contract. When a new scenario turns up ("what does a postponed match score?",
 "what does the app show a Matchday player?"), answer it here first, then change the code to
