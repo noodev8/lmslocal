@@ -336,6 +336,12 @@ export interface AdminCompetition {
   /* When the decision was made. Null when it is not archived. */
   archived_at: string | null;
   /*
+  Archived, yet something happened in it afterwards - a pick, a join, a round, a reset. Archived
+  means no email, so this is a game being played in silence. A prompt to un-archive, never a rule:
+  see get-admin-competitions' Data Notes.
+  */
+  active_since_archived: boolean;
+  /*
   The round in progress and its pick progress. Null when the competition has no round at all,
   which is every manual competition still waiting on its organiser to press Ready.
 

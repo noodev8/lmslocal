@@ -41,6 +41,7 @@ Success Response (ALWAYS HTTP 200):
       "quiet_days": 3,                           // integer, whole days since last_activity - shown, never acted on
       "is_archived": false,                      // boolean, an admin archived it - the screen counts by this
       "archived_at": null,                       // string or null, ISO datetime the archive decision was made
+      "active_since_archived": false,            // boolean, archived AND something happened after - see Data Notes
       "current_round": {                         // null when the competition has no round yet
         "round_id": 554,                         // integer
         "round_number": 3,                       // integer
@@ -96,6 +97,15 @@ Data Notes:
   admin now presses Archive and that is the whole rule. The facts the old rule turned on are still
   returned - real_player_count, pick_count, quiet_days - because spotting what to archive is the
   job they now do on their own, as columns rather than as a verdict.
+- "active_since_archived" is an archived competition in which something has happened since the
+  archive was pressed: a pick, a prediction, a join, a round created, or a reset (reset-competition
+  restamps created_at). Archived means no email at all, so a competition in this state is being
+  played in silence - no pick reminders, no results. Added 2026-12-02, after two finished, archived
+  competitions were reset by their organiser and played on for weeks with every email suppressed.
+  DERIVE TO INFORM, NEVER TO DECIDE: it lights the row up and nothing more. Un-archiving is still
+  the admin's button; reset deliberately does not touch archived_at. It is lastActivitySql plus
+  rounds - rounds are excluded from last_activity on purpose (a push is not a person), but a
+  pushed round into an archived competition is exactly what this flag is for.
 - "current_round" is how far through the round in progress this competition is - the number the
   screen shows as "3/4" and the reason the stats screen exists. Defined once in
   services/pickProgress.js and shared with /admin/get-competition-stats, so a row and the screen
@@ -195,6 +205,10 @@ router.get('/', verifyAdminToken, async (req, res) => {
         -- it. Defined once in services/competitionEngagement.js, because it also drives
         -- quiet_days and the two other admin routes read it.
         ${lastActivitySql('c')}                                               AS last_activity,
+        (c.archived_at IS NOT NULL AND GREATEST(
+           ${lastActivitySql('c')},
+           (SELECT MAX(r.created_at) FROM round r WHERE r.competition_id = c.id)
+         ) > c.archived_at)                                                   AS active_since_archived,
         COALESCE(c.fixture_service, false)                                    AS fixture_service,
         c.game_type,
         c.team_list_id,
@@ -242,6 +256,7 @@ router.get('/', verifyAdminToken, async (req, res) => {
         team_list_name: row.team_list_name,
         archived_at: row.archived_at,
         is_archived: row.archived_at !== null,
+        active_since_archived: row.active_since_archived === true,
         quiet_days: quietDays(row.last_activity),
         ...describePickProgress(row)
       };

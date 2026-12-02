@@ -944,6 +944,16 @@ function CompetitionsList() {
     return counts;
   }, [scoped]);
 
+  /*
+  Archived competitions that have come back to life - nearly always an organiser resetting a
+  finished game. Counted across the whole platform, not the current tab or organiser, because the
+  Archived tab is the one place nobody looks and these are exactly the rows that need finding.
+  */
+  const activeSinceArchived = useMemo(
+    () => competitions.filter((c) => c.active_since_archived),
+    [competitions]
+  );
+
   return (
     <div className="min-h-screen">
       <AdminHeader title="Competitions">
@@ -965,6 +975,29 @@ function CompetitionsList() {
         {error && (
           <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
+          </div>
+        )}
+
+        {/* Its own banner rather than a tile, because it is a job to do, not a figure. Hidden
+            once you are in the Archived tab, where the rows say it themselves. */}
+        {!loading && activeSinceArchived.length > 0 && statusParam !== 'archived' && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>
+              <strong>
+                {activeSinceArchived.length === 1
+                  ? '1 archived competition is'
+                  : `${activeSinceArchived.length} archived competitions are`}
+              </strong>{' '}
+              being played again ({activeSinceArchived.map((c) => c.name).join(', ')}). Archived
+              competitions get no email, so their players are missing pick reminders and results.
+              Unarchive {activeSinceArchived.length === 1 ? 'it' : 'them'} if the game is live.
+            </span>
+            <button
+              onClick={() => setStatus('archived')}
+              className="rounded-lg border border-amber-300 bg-white px-3 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
+            >
+              Show archived
+            </button>
           </div>
         )}
 
@@ -1204,6 +1237,15 @@ function CompetitionsList() {
                           Archived {new Date(c.archived_at).toLocaleDateString('en-GB', {
                             day: 'numeric', month: 'short', year: 'numeric'
                           })}
+                        </div>
+                      )}
+                      {/* The banner's "Show archived" lands here; this marks which rows it meant. */}
+                      {c.active_since_archived && (
+                        <div
+                          className="mt-0.5 text-xs font-medium text-amber-700"
+                          title="Something has happened here since it was archived - a pick, join, round or reset. Archived competitions get no email."
+                        >
+                          Active since archived · no emails
                         </div>
                       )}
                     </td>
