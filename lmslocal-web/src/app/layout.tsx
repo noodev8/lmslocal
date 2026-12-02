@@ -90,8 +90,11 @@ export const metadata: Metadata = {
     // is read by someone who was sent it rather than someone scanning ten competing snippets.
     // The money line went 2026-11-24 with the home page's fundraising headline: most organisers
     // are not raising money, and the pot is now an option lower on the page.
-    title: "Run a Last Man Standing Football Competition",
-    description: "Set up a Last Man Standing football competition for your workplace, friends or club. We put the matches and results in. Twenty player places free, no card needed.",
+    // No game named since 2026-12-02 (Andreas): a link sent to a friend is a pitch for the site,
+    // not an answer to a search, and the site runs more than one game (more may follow, all
+    // football). The search title above stays LMS-led - see the note above and app/page.tsx.
+    title: "Football competitions for your workplace, friends or club",
+    description: "Run a football competition on the real fixtures. We put the matches and results in. Twenty player places free.",
     url: "https://lmslocal.co.uk",
     siteName: "LMSLocal",
     locale: "en_GB",
@@ -100,13 +103,13 @@ export const metadata: Metadata = {
       url: "/og-image.png",
       width: 1200,
       height: 630,
-      alt: "LMSLocal - Run a Last Man Standing Football Competition"
+      alt: "LMSLocal - Run a football competition"
     }]
   },
   twitter: {
     card: "summary_large_image",
-    title: "Run a Last Man Standing Football Competition",
-    description: "Set up a Last Man Standing football competition for your workplace, friends or club. We put the matches and results in. Twenty player places free, no card needed.",
+    title: "Football competitions for your workplace, friends or club",
+    description: "Run a football competition on the real fixtures. We put the matches and results in. Twenty player places free.",
     images: ["/og-image.png"],
   },
   robots: {
