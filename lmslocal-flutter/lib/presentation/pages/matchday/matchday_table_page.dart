@@ -84,10 +84,9 @@ class _MatchdayTablePageState extends State<MatchdayTablePage> {
             ? 'Final'
             : data.latestRoundNumber == null
                 ? 'Before round 1'
-                // "After round 0" in the middle of round 1 says nothing true.
-                : data.roundsSettled == 0
-                    ? 'Round 1'
-                    : 'After round ${data.roundsSettled}';
+                // The round being played, not the last one settled: the owner found
+                // "After round 1" read oddly once round 2 was under way.
+                : 'Round ${data.roundsSettled + 1}';
 
     return Column(
       children: [

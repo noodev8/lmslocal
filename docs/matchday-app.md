@@ -252,8 +252,8 @@ Reference: `lmslocal-web/src/app/game/[id]/table/page.tsx`, and `docs/matchday.m
 - `provisional` is **not marked in the table**: no asterisk, no footnote. Removed 2026-11-27 — mid-round
   every player with a settled result carried one, which was noise. Only your own total, in the
   home screen header, says "Includes this round so far".
-- Header: "After round 3" (`rounds_settled`), "Round 1" while round 1 is the only one and not yet
-  settled, "Before round 1" with no round at all, or "Final" when complete. Top right: **`GAME
+- Header: "Round 4" (`rounds_settled` + 1, the round being played; it said "After round 3" until
+  2026-12-02), "Before round 1" with no round at all, or "Final" when complete. Top right: **`GAME
   LENGTH`** with "6 rounds". It used to say "How it ends"; the owner renamed it.
 - Footer, in words: the scoring; "Nothing takes points away, so a total only goes up."; "Level on points? More wins goes ahead, then more predictions made.
   Still level means sharing the place."; "Tap a name to see their predictions. Nobody's are shown
