@@ -19,7 +19,8 @@ still on the card they tapped); the table said "After round 0" during round 1 (n
 and an organiser who is not playing was told each match is "Not predicted · scores 0".
 
 **Scoring is 3 / 1 / 0 since 2026-11-23** (it was 3 / 1 / −1), on the server, the web and the app
-alike. No score is negative, so the table no longer has a floor.
+alike. Since 2026-12-03 a draw scores +1 only on the away team (`docs/matchday.md` §1.4); the app
+only states it, in `matchdayScoring`. No score is negative, so the table no longer has a floor.
 
 **Read first, in this order:**
 
@@ -44,7 +45,7 @@ alike. No score is negative, so the table no longer has a floor.
 ## 1. The ground rules
 
 - **Matchday is a second game beside Last Man Standing.** For every match in a round a player
-  predicts the winner: win **+3**, draw **+1**, loss **0**, unpredicted **0**. Most points after
+  predicts the winner: win **+3**, draw **+1** on the away team and **0** on the home team, loss **0**, unpredicted **0**. Most points after
   the last round wins. The two games share fixtures, rounds, the calendar, accounts and billing,
   and nothing else.
 - **The app is player-only.** A Matchday organiser has nothing to run anyway: fixtures and results
@@ -179,7 +180,7 @@ leader, first_place):
 Reference: `MatchdayHome.tsx`. In order, top to bottom:
 
 1. **Masthead**: the eyebrow `MATCHDAY`, the competition name, and one line with the scoring and
-   the length: `WIN +3 · DRAW +1 · LOSE 0 · 6 ROUNDS`.
+   the length: `WIN +3 · AWAY DRAW +1 · LOSE 0 · 6 ROUNDS`.
 2. **The round panel**, the one thing a player can act on, so it comes first:
    - No round: "Waiting for the first round's matches. We add them for you."
    - Open: `7/10 MATCHES PREDICTED`, "Locks Fri 27 Nov, 8pm. Change any of them until then."
@@ -225,7 +226,7 @@ and these points are decisions, not suggestions:
   predicted 7 of 10. Matches in play." / "This round: +8 · 6 of 10 results in".
 - **Open on the first match still to predict**, once only, so a player coming back mid-week
   lands on what is missing.
-- **The scoring line on the cards in round 1 only** (`WIN +3 · DRAW +1 · LOSE 0`, under the
+- **The scoring line on the cards in round 1 only** (`WIN +3 · AWAY DRAW +1 · LOSE 0`, under the
   teams of an unpredicted card). From round 2 it is gone from the cards; it stays on the home
   masthead and under the table.
 - **Done**: a full-width button to the app's dashboard, shown on the last card, and on every card
@@ -323,7 +324,7 @@ Reference: `lmslocal-web/src/app/game/[id]/table/page.tsx`, and `docs/matchday.m
   app. This is why old versions need no change.
 - **The new version** sends the header, so the join goes through. Before the Join button, the join
   screen must say which game it is and how it is played. The web's line: "A Matchday game:
-  predict the winner of every match each round and score points. Win +3 · Draw +1 · Lose 0. 6
+  predict the winner of every match each round and score points. Win +3 · Away draw +1 · Lose 0. 6
   rounds, most points wins." After joining, land on the Matchday home.
 - **Joining closes when round 1 locks**, exactly as LMS. The server enforces it; there is no late
   joining.

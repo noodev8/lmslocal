@@ -62,7 +62,7 @@ const GROUPS: Group[] = [
         href: '/help/matchday',
         title: 'The rules',
         blurb:
-          'Predict the winner of every match, +3 for a win and +1 for a draw, points on a league table, nobody knocked out. In beta and opening to everyone soon.'
+          'Predict the winner of every match, +3 for a win and +1 for an away draw, points on a league table, nobody knocked out. In beta and opening to everyone soon.'
       },
       {
         href: '/football-prediction-league',

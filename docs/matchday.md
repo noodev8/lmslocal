@@ -1,7 +1,7 @@
 # Matchday — the second game
 
 A second game type, played alongside Last Man Standing on the same fixtures, rounds and calendar.
-For every match in a gameweek a player predicts the winner: **win +3, draw +1, loss 0**. The result is
+For every match in a gameweek a player predicts the winner: **win +3, loss 0, and a draw +1 for backing the away team** (0 for the home team). The result is
 a league table of points.
 
 **Status: phases 1–3 built, 2026-11-22 — playable on the web end to end** (§10). Not yet: the
@@ -27,9 +27,9 @@ not knowing which game they are in or what to do next, not the server work.
 | Rule | Decision |
 |---|---|
 | What a player does | For each fixture in the round, predicts the home team or the away team to win. A draw cannot be predicted |
-| Scoring | Predicted team wins **+3**, draw **+1**, predicted team loses **0** |
+| Scoring | Predicted team wins **+3**, predicted team loses **0**. A draw is **+1** on the away team and **0** on the home team — §1.4 |
 | Skipping | Allowed. An unpredicted fixture scores **0**. There is no penalty for skipping, unlike LMS's missed pick |
-| Scoring changed | **3 / 1 / 0 since 2026-11-23.** It was 3 / 1 / −1 (kept on 2026-11-22, changed the next day). Nothing ever takes points away: no score is negative and a total only goes up |
+| Scoring changed | **3 / 1 / 0 since 2026-11-23.** It was 3 / 1 / −1 (kept on 2026-11-22, changed the next day). Nothing ever takes points away: no score is negative and a total only goes up. The draw went to the away team only on **2026-12-03** (§1.4) |
 | Floor | **None since 3 / 1 / 0.** A total is the sum of its points. Under 3 / 1 / −1 it was floored at 0 after each round — §1.1 |
 | Lock | **One lock for the whole gameweek**, at `round.lock_time`, the same as LMS. Predictions can be changed until then |
 | Joining | **Exactly the LMS rule**: open until round 1 locks, then closed. See §6 |
@@ -61,7 +61,8 @@ fill in the whole coupon. (Under 3 / 1 / −1 the argument was that even a heavy
 
 A consequence of 3 / 1 / 0, noted 2026-11-23 and left as it is: level on points and on wins means
 level on draws too, so the player with more predictions made is the one with more **lost**
-predictions. The tie-break still rewards filling in the coupon, which is what it is for.
+predictions. The tie-break still rewards filling in the coupon, which is what it is for. (Since
+§1.4 that holds for away draws; a home draw scores like a loss.)
 
 ### 1.3 Why the ending is a number of rounds (2026-11-22)
 
@@ -95,6 +96,27 @@ The two test competitions made before this (275, 281) keep `end_rule = 'points'`
 completion check still ends them; nothing new can choose it.
 
 ---
+
+### 1.4 A draw scores only for the away team (2026-12-03)
+
+Until 2026-12-03 a draw gave +1 to everyone who predicted the match, whichever side. That moved
+nobody against anybody else: a draw decided nothing. Andreas's own competition (286) showed it,
+with all three players level on points, wins and predictions after two rounds.
+
+Now a draw is **+1 on the away team, 0 on the home team**. A draw is a decent result away from
+home and the home side needed to win, so it is the away backer's point. It keeps two buttons (no
+draw to predict) and makes the close matches a choice: on typical odds a strong home favourite
+(70 / 18 / 12) is still worth backing (2.10 against 0.54 expected), but in an even match
+(38 / 28 / 34) the away team is worth more (1.30 against 1.14).
+
+Applied to every competition, without a version per competition: the only one with settled
+predictions was 286 (Andreas's), re-scored the same day — 18 drawn predictions, 6 of them on the
+home team set to 0. The rule is `POINTS_SQL` in `services/matchdayScoring.js`. Short form
+everywhere it is stated: `Win +3 · Away draw +1 · Lose 0`.
+
+The table's **D** column still counts every drawn match predicted (it is read from the result,
+§4.2), so a total is no longer 3 × W + D. The Round Over email's "draws" are the scoring ones and
+say "away draws".
 
 ## 2. Vocabulary — the two games never share words
 
@@ -240,7 +262,7 @@ Settling a fixture is **one statement** for all its predictions, not a loop:
 
 ```sql
 UPDATE prediction p
-SET    points = CASE WHEN f.result = 'DRAW' THEN 1
+SET    points = CASE WHEN f.result = 'DRAW' AND p.team = f.away_team_short THEN 1
                      WHEN f.result = p.team THEN 3
                      ELSE 0 END
 FROM   fixture f
@@ -280,7 +302,7 @@ The manual fix for Matchday, through `db/write.js` (read `lmslocal-server/db/REA
 `points = 0` on that fixture's predictions and stamp the fixture's `processed`. The round then
 counts as fully processed, and the completion check runs on the next push.
 
-**Do not write `DRAW` as a stand-in.** It gives Matchday +1, not 0, and in LMS a draw costs every
+**Do not write `DRAW` as a stand-in.** It gives Matchday's away predictions +1, not 0, and in LMS a draw costs every
 player who picked that match a life.
 
 ---
@@ -566,7 +588,7 @@ within 48 hours of each other.
 
 **Built: Welcome** (`welcome`, `services/joinComp.js`, 2026-11-26). LMS's rules, with "not yet
 picked" read as "no prediction yet". Its copy explains the game - predict the winner of each
-match, 3 for right, 1 if drawn, a skipped match costs nothing, most points after N rounds - since
+match, 3 for right, 1 for an away draw (§1.4), a skipped match costs nothing, most points after N rounds - since
 Matchday is new to every player. One email per membership.
 
 **Organiser emails** (2026-11-26). Each stays **one email per competition** - an organiser's

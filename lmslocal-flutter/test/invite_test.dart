@@ -46,7 +46,7 @@ void main() {
 
       expect(message, startsWith('Predictor league — Matchday'));
       expect(message, contains('Predict the winner of every match each round.'));
-      expect(message, contains('Win +3 · Draw +1 · Lose 0.'));
+      expect(message, contains('Win +3 · Away draw +1 · Lose 0.'));
       expect(message, contains('Most points after 4 rounds wins.'));
       expect(message, isNot(contains('Last Man Standing')));
       expect(message, isNot(contains('Pick')));

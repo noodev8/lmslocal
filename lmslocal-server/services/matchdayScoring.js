@@ -7,9 +7,11 @@ Purpose: The Matchday half of step 3 of routes/admin/push-results-to-competition
          unlocked round, claims the unprocessed fixtures - and then hands the claimed fixtures
          here instead of to the Last Man Standing elimination code. docs/matchday.md §5.
 
-THE SCORING RULE LIVES HERE AND NOWHERE ELSE: predicted team wins +3, draw +1, predicted team loses 0.
-3 / 1 / 0 since 2026-11-23 (it was 3 / 1 / -1): no score is ever negative, so a total only ever
-goes up and the table needs no floor. docs/matchday.md §1.
+THE SCORING RULE LIVES HERE AND NOWHERE ELSE: predicted team wins +3, predicted team loses 0, and a
+draw +1 only for those who backed the away team (0 for the home team). 3 / 1 / 0 since 2026-11-23
+(it was 3 / 1 / -1): no score is ever negative, so a total only ever goes up and the table needs no
+floor. The draw went to the away side only on 2026-12-03 (Andreas): +1 for everyone moved nobody
+against anybody else, so a draw decided nothing. docs/matchday.md §1.
 The rework the user has asked for later (docs/matchday.md §1.3, nobody pulling out of reach) is a
 change to this file and matchdayTable.js, not a hunt through routes.
 
@@ -30,7 +32,16 @@ const { getMatchdayTable } = require('./matchdayTable');
 // For the record and for anyone reading a points column: the values settling writes. A loss
 // and the hand fix of a postponed match are both 0; won / drew / lost is read from the result,
 // never from the points (matchdayTable.js).
+// DRAW is what a draw pays a prediction on the away team; on the home team a draw pays LOSS.
 const POINTS = { WIN: 3, DRAW: 1, LOSS: 0 };
+
+// One prediction's points from its fixture's result, for `prediction p` joined to `fixture f`.
+// Shared by settling and re-scoring so the two cannot score a match differently.
+const POINTS_SQL = `points = CASE
+                   WHEN f.result = 'DRAW' AND p.team = f.away_team_short THEN ${POINTS.DRAW}
+                   WHEN f.result = p.team THEN ${POINTS.WIN}
+                   ELSE ${POINTS.LOSS}
+                 END`;
 
 /**
  * Settle the predictions on fixtures the caller has just claimed, then end the game if this
@@ -53,11 +64,7 @@ const POINTS = { WIN: 3, DRAW: 1, LOSS: 0 };
 async function settleMatchdayRound(client, { competitionId, roundId, roundNumber, fixtureIds }) {
   const settleResult = await client.query(`
     UPDATE prediction p
-    SET points = CASE
-                   WHEN f.result = 'DRAW' THEN ${POINTS.DRAW}
-                   WHEN f.result = p.team THEN ${POINTS.WIN}
-                   ELSE ${POINTS.LOSS}
-                 END,
+    SET ${POINTS_SQL},
         updated_at = NOW()
     FROM fixture f
     WHERE p.fixture_id = f.id
@@ -120,11 +127,7 @@ async function settleMatchdayRound(client, { competitionId, roundId, roundNumber
 async function rescoreFixture(client, fixtureId) {
   const result = await client.query(`
     UPDATE prediction p
-    SET points = CASE
-                   WHEN f.result = 'DRAW' THEN ${POINTS.DRAW}
-                   WHEN f.result = p.team THEN ${POINTS.WIN}
-                   ELSE ${POINTS.LOSS}
-                 END,
+    SET ${POINTS_SQL},
         updated_at = NOW()
     FROM fixture f
     WHERE p.fixture_id = f.id

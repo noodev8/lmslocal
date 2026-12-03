@@ -621,6 +621,7 @@ async function matchdayItemData(item) {
       COUNT(*)                                  AS predictions,
       COALESCE(SUM(points), 0)                  AS points,
       COUNT(*) FILTER (WHERE points = 3)        AS right_count,
+      -- A draw scores only on the away team (docs/matchday.md §1), so this counts away draws.
       COUNT(*) FILTER (WHERE points = 1)        AS draw_count
     FROM prediction
     WHERE user_id = $1 AND round_id = $2

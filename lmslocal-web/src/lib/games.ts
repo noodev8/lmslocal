@@ -32,9 +32,10 @@ export const GAME_SUMMARIES: Record<GameType, string> = {
 };
 
 /** Matchday's scoring, stated the same way everywhere it appears. 3 / 1 / 0 since 2026-11-23
- * (it was 3 / 1 / −1); the server's copy is POINTS in services/matchdayScoring.js. */
+ * (it was 3 / 1 / −1); a draw scores only for the away team since 2026-12-03. The server's copy
+ * is POINTS in services/matchdayScoring.js. */
 export const MATCHDAY_POINTS = { win: 3, draw: 1, loss: 0 } as const;
-export const MATCHDAY_SCORING = 'Win +3 · Draw +1 · Lose 0';
+export const MATCHDAY_SCORING = 'Win +3 · Away draw +1 · Lose 0';
 
 /** "6 rounds". "First to 20 points" survives only for the two test competitions made before
  * points targets were withdrawn (ENDING_CHOICES below). */
