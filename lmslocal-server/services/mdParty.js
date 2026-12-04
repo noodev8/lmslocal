@@ -25,8 +25,8 @@ A GAME OF SIX (§2, since 2026-11-25):
     starts becomes a computer player (2026-11-29: until then the lobby shows it empty). A computer
     player plays like a person and is marked as a computer on every screen (2026-11-29).
   - Every player must predict a winner in every match: no blanks.
-  - SCORING (2026-11-30): football's own. Your team wins: 3. A draw: 1. It loses: 0. pointsFor
-    records what it replaced and why.
+  - SCORING (2026-11-30): football's own. Your team wins: 3. It loses: 0. A draw: 1 on the away
+    team, 0 on the home team (2026-12-03, as Matchday). pointsFor records what it replaced and why.
   - NO BANKER (2026-11-30): it was removed from the game. mdparty_prediction.is_banker and
     mdparty_submission.banker_fixture_id stay in the database, never written and never read.
 
@@ -363,7 +363,9 @@ async function kickOffMatch(db, room, fixture) {
 
 /**
  * Points for one prediction on a played fixture (§2, 2026-11-30): football's own. The predicted team
- * wins: 3. A draw: 1, whichever side was predicted. It loses: 0. Nothing doubles it: the banker that
+ * wins: 3. It loses: 0. A draw: 1 on the away team, 0 on the home team (2026-12-03, Andreas: the
+ * same change as Matchday, docs/matchday.md §1.4 - a draw for everyone moved nobody, so the point
+ * goes to the side for whom a draw is a good result). Until then a draw was 1 whichever side. Nothing doubles it: the banker that
  * did was removed (2026-11-30), and a banker stored by a room played before counts for nothing.
  *
  * Worked out HERE AND NOWHERE ELSE. The screens are sent each match's points (crowdFor) and never
@@ -375,7 +377,8 @@ async function kickOffMatch(db, room, fixture) {
  */
 function pointsFor(prediction) {
   const { team_id: team, home_team_id: home, away_team_id: away, home_goals: hg, away_goals: ag } = prediction;
-  return hg === ag ? 1 : team === (hg > ag ? home : away) ? 3 : 0;
+  if (hg === ag) return team === away ? 1 : 0;
+  return team === (hg > ag ? home : away) ? 3 : 0;
 }
 
 /**

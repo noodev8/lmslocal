@@ -8,7 +8,7 @@ Purpose: The Matchday half of step 3 of routes/admin/push-results-to-competition
          here instead of to the Last Man Standing elimination code. docs/matchday.md §5.
 
 THE SCORING RULE LIVES HERE AND NOWHERE ELSE: predicted team wins +3, predicted team loses 0, and a
-draw +1 only for those who backed the away team (0 for the home team). 3 / 1 / 0 since 2026-11-23
+draw +1 only for those who predicted the away team (0 for the home team). 3 / 1 / 0 since 2026-11-23
 (it was 3 / 1 / -1): no score is ever negative, so a total only ever goes up and the table needs no
 floor. The draw went to the away side only on 2026-12-03 (Andreas): +1 for everyone moved nobody
 against anybody else, so a draw decided nothing. docs/matchday.md §1.

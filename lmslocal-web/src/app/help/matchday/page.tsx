@@ -4,7 +4,7 @@ import { LABEL, EYEBROW, HEADING, PANEL } from '@/lib/design';
 export const metadata = {
   title: 'Matchday Rules - Predict Every Match | LMSLocal',
   description:
-    'Matchday is a football prediction league from LMSLocal: predict the winner of every match in the gameweek, +3 for a win, +1 for a draw if you backed the away team, nothing for a loss. Nobody is knocked out. In beta, open to every organiser.',
+    'Matchday is a football prediction league from LMSLocal: predict the winner of every match in the gameweek, +3 for a win, +1 for a draw if you predicted the away team, nothing for a loss. Nobody is knocked out. In beta, open to every organiser.',
   alternates: { canonical: 'https://lmslocal.co.uk/help/matchday' },
   openGraph: {
     title: 'Matchday rules',
@@ -25,7 +25,7 @@ export const metadata = {
 
 const SCORING = [
   { points: '+3', name: 'Predicted team wins', body: 'The result they called.' },
-  { points: '+1', name: 'Draw, backing the away team', body: 'Nobody can predict a draw. A draw is a good result away from home, so it is a point for everyone who backed the away team, and nothing for the home team.' },
+  { points: '+1', name: 'Draw, away team predicted', body: 'Nobody can predict a draw. A draw is a good result away from home, so it is a point for everyone who predicted the away team, and nothing for the home team.' },
   { points: '0', name: 'Predicted team loses', body: 'Nothing gained, and nothing taken away.' },
   { points: '0', name: 'Left blank', body: 'A match left blank scores nothing either, so it always pays to predict it.' }
 ];

@@ -76,11 +76,11 @@ const content: AudienceContent = {
       heading: 'Simple enough for anyone',
       body: [
         'For each match, players choose the home team or the away team to win. There are no scores to guess and no draws to call, so somebody who barely follows football can fill in a round in a couple of minutes.',
-        'A win they predicted is worth 3 points. If the match is drawn, the players who backed the away team get 1; a draw at home scores nothing for those who backed the home team. A wrong prediction scores nothing, the same as leaving it blank, and nothing ever takes points away — a total only goes up.'
+        'A win they predicted is worth 3 points. If the match is drawn, the players who predicted the away team get 1, and those who predicted the home team get nothing. A wrong prediction scores nothing, the same as leaving it blank, and nothing ever takes points away — a total only goes up.'
       ],
       list: [
         'Predicted team wins: 3 points',
-        'The match is a draw: 1 point if they backed the away team, 0 if the home team',
+        'The match is a draw: 1 point if they predicted the away team, 0 if the home team',
         'Predicted team loses: 0',
         'Match left blank: 0'
       ]
@@ -128,7 +128,7 @@ const content: AudienceContent = {
     },
     {
       q: 'Can players predict a draw?',
-      a: 'No. For each match they choose the home team or the away team. If it ends level, everyone who backed the away team gets a point.'
+      a: 'No. For each match they choose the home team or the away team. If it ends level, everyone who predicted the away team gets a point.'
     },
     {
       q: 'Do players have to predict every match?',

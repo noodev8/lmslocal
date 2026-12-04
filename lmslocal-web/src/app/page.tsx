@@ -535,7 +535,7 @@ export default function LandingPage() {
             <ul className="mt-5 space-y-4">
               {[
                 { label: 'Predicted team wins', pts: '+3', tone: 'text-overprint' },
-                { label: 'A draw, backing the away team', pts: '+1', tone: 'text-ink' },
+                { label: 'A draw, away team predicted', pts: '+1', tone: 'text-ink' },
                 { label: 'Predicted team loses', pts: '0', tone: 'text-ink-fade' },
                 { label: 'Left blank', pts: '0', tone: 'text-ink-fade' },
               ].map((row, i, all) => (

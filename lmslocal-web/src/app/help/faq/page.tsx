@@ -331,7 +331,7 @@ const SECTIONS: Section[] = [
           {
             ul: [
               'Predicted team wins: +3',
-              'The match is a draw: +1 if you backed the away team, 0 if the home team',
+              'The match is a draw: +1 if you predicted the away team, 0 if the home team',
               'Predicted team loses: 0',
               'Match left blank: 0'
             ]
@@ -345,7 +345,7 @@ const SECTIONS: Section[] = [
         q: 'Can you predict a draw in Matchday?',
         a: [
           {
-            p: 'No. For each match you choose the home team or the away team. If it ends level, everyone who backed the away team gets a point; backing the home team scores nothing.'
+            p: 'No. For each match you choose the home team or the away team. If it ends level, everyone who predicted the away team gets a point; predicting the home team scores nothing.'
           }
         ]
       },

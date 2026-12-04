@@ -1,7 +1,7 @@
 # Matchday — the second game
 
 A second game type, played alongside Last Man Standing on the same fixtures, rounds and calendar.
-For every match in a gameweek a player predicts the winner: **win +3, loss 0, and a draw +1 for backing the away team** (0 for the home team). The result is
+For every match in a gameweek a player predicts the winner: **win +3, loss 0, and a draw +1 for predicting the away team** (0 for the home team). The result is
 a league table of points.
 
 **Status: phases 1–3 built, 2026-11-22 — playable on the web end to end** (§10). Not yet: the
@@ -104,7 +104,7 @@ nobody against anybody else: a draw decided nothing. Andreas's own competition (
 with all three players level on points, wins and predictions after two rounds.
 
 Now a draw is **+1 on the away team, 0 on the home team**. A draw is a decent result away from
-home and the home side needed to win, so it is the away backer's point. It keeps two buttons (no
+home and the home side needed to win, so the point goes to those who predicted the away team. It keeps two buttons (no
 draw to predict) and makes the close matches a choice: on typical odds a strong home favourite
 (70 / 18 / 12) is still worth backing (2.10 against 0.54 expected), but in an even match
 (38 / 28 / 34) the away team is worth more (1.30 against 1.14).

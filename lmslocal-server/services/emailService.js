@@ -712,7 +712,7 @@ const reminderSectionFor = (item, trackingId) => {
     const standing = item.position
       ? `You're ${ordinal(item.position)} of ${item.player_count}, on ${item.total} ${item.total === 1 ? 'point' : 'points'}.`
       : 'The table starts with this round.';
-    const rule = 'Predict the winner of each match: a right result scores 3, and a draw scores 1 if you backed the away team. A match you leave scores nothing.';
+    const rule = 'Predict the winner of each match: a right result scores 3, and a draw scores 1 if you predicted the away team. A match you leave scores nothing.';
 
     const rows = item.fixtures.map((f, index) => `
       <div style="${fixtureRowStyle(index, item.fixtures.length)}">
@@ -4399,7 +4399,7 @@ const buildMatchdayWelcomeEmail = (email, templateData) => {
 
   const rules = [
     'Every round, predict the winner of each match.',
-    'Predict the right winner and you score 3 points. If the match is drawn, backing the away team still scores 1.',
+    'Predict the right winner and you score 3 points. If the match is drawn, predicting the away team still scores 1.',
     'Leave out any match you like. It scores nothing, and costs you nothing.',
     rounds_total
       ? `After ${rounds_total} rounds, the most points wins.`

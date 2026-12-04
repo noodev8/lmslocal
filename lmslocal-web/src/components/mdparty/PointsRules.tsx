@@ -11,7 +11,7 @@ import { LABEL } from '@/lib/design';
 
 const RULES: { what: string; points: string }[] = [
   { what: 'Your team wins', points: '3 points' },
-  { what: 'A draw', points: '1 point' },
+  { what: 'A draw', points: '1 point if your team was away' },
   { what: 'Your team loses', points: 'Nothing' },
 ];
 
