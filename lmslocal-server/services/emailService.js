@@ -289,7 +289,7 @@ const buildEmailFooter = (unsubscribeUrl = null) => {
   const html = `
     <div style="background-color: #f8fafc; padding: 20px 30px; border-top: 1px solid #e2e8f0;">
       <p style="color: #94a3b8; font-size: 12px; margin: 0 0 4px 0;">
-        LMS Local - Last Man Standing Competitions
+        LMS Local - Football competitions
       </p>
       ${unsubscribeUrl ? `
       <p style="font-size: 12px; margin: 0 0 12px 0;">
@@ -304,7 +304,7 @@ const buildEmailFooter = (unsubscribeUrl = null) => {
   `;
 
   const text = `---
-LMS Local - Last Man Standing Competitions
+LMS Local - Football competitions
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}\n` : ''}
 ${COMPANY.name}, company number ${COMPANY.number}
 ${COMPANY.address}`;
@@ -363,7 +363,7 @@ const sendVerificationEmail = async (email, token, displayName) => {
           <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 20px;">
             <div style="text-align: center; margin-bottom: 30px;">
               <h1 style="color: #2563eb; margin: 0;">LMS Local</h1>
-              <p style="color: #666; margin: 5px 0 0 0;">Last Man Standing Competitions</p>
+              <p style="color: #666; margin: 5px 0 0 0;">Football competitions</p>
             </div>
             
             <div style="background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%); padding: 30px; border-radius: 10px; text-align: center;">
@@ -388,7 +388,7 @@ const sendVerificationEmail = async (email, token, displayName) => {
             </div>
             
             <div style="text-align: center; margin-top: 20px; color: #9ca3af; font-size: 12px;">
-              <p>LMS Local - Admin-first Last Man Standing competitions</p>
+              <p>LMS Local - Football competitions</p>
             </div>
           </div>
         </body>
@@ -409,7 +409,7 @@ const sendVerificationEmail = async (email, token, displayName) => {
       If you didn't create an account with LMS Local, you can safely ignore this email.
       
       ---
-      LMS Local - Admin-first Last Man Standing competitions
+      LMS Local - Football competitions
     `;
 
     /*
@@ -464,7 +464,7 @@ const sendPasswordResetEmail = async (email, token, displayName) => {
           <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 20px;">
             <div style="text-align: center; margin-bottom: 30px;">
               <h1 style="color: #2563eb; margin: 0;">LMS Local</h1>
-              <p style="color: #666; margin: 5px 0 0 0;">Last Man Standing Competitions</p>
+              <p style="color: #666; margin: 5px 0 0 0;">Football competitions</p>
             </div>
             
             <div style="background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%); padding: 30px; border-radius: 10px; text-align: center;">
@@ -489,7 +489,7 @@ const sendPasswordResetEmail = async (email, token, displayName) => {
             </div>
             
             <div style="text-align: center; margin-top: 20px; color: #9ca3af; font-size: 12px;">
-              <p>LMS Local - Admin-first Last Man Standing competitions</p>
+              <p>LMS Local - Football competitions</p>
             </div>
           </div>
         </body>
@@ -510,7 +510,7 @@ const sendPasswordResetEmail = async (email, token, displayName) => {
       If you didn't request a password reset, you can safely ignore this email.
       
       ---
-      LMS Local - Admin-first Last Man Standing competitions
+      LMS Local - Football competitions
     `;
 
     // Untagged and no options - account mail, always sent, no test mode. See
@@ -573,7 +573,7 @@ const sendPaymentConfirmationEmail = async (email, displayName, planName, amount
           <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 20px;">
             <div style="text-align: center; margin-bottom: 30px;">
               <h1 style="color: #2563eb; margin: 0;">LMS Local</h1>
-              <p style="color: #666; margin: 5px 0 0 0;">Last Man Standing Competitions</p>
+              <p style="color: #666; margin: 5px 0 0 0;">Football competitions</p>
             </div>
 
             <div style="background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%); padding: 30px; border-radius: 10px; text-align: center;">
@@ -607,7 +607,7 @@ const sendPaymentConfirmationEmail = async (email, displayName, planName, amount
             </div>
 
             <div style="text-align: center; margin-top: 20px; color: #9ca3af; font-size: 12px;">
-              <p>LMS Local - Admin-first Last Man Standing competitions</p>
+              <p>LMS Local - Football competitions</p>
             </div>
           </div>
         </body>
@@ -634,7 +634,7 @@ const sendPaymentConfirmationEmail = async (email, displayName, planName, amount
       Questions? Contact us at lmslocal@noodev8.com (please don't reply to this email)
 
       ---
-      LMS Local - Admin-first Last Man Standing competitions
+      LMS Local - Football competitions
     `;
 
     // Untagged and no options - see sendVerificationEmail. A receipt for money taken is not
@@ -889,7 +889,7 @@ const buildBundledReminderEmail = (email, templateData) => {
           <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 0;">
 
             <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+              <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
               <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${subtitle}</p>
             </div>
 
@@ -1031,7 +1031,7 @@ const buildPickReminderEmail = (email, templateData) => {
 
             <!-- Header -->
             <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+              <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
               <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
             </div>
 
@@ -1216,8 +1216,7 @@ const buildJoinLmsEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
-            <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">Last Man Standing Competitions</p>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
           </div>
 
           <!-- Main Content -->
@@ -1402,8 +1401,7 @@ const buildEmptyCompEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
-            <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">Last Man Standing Competitions</p>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
           </div>
 
           <!-- Main Content -->
@@ -1571,7 +1569,7 @@ ${top.map((r) => `  ${r.position}. ${r.display_name} - ${r.total}`).join('\n')}
         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 0;">
 
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name} — Round ${round_number}</p>
           </div>
 
@@ -1732,8 +1730,7 @@ const buildOrganiserNudgeEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
-            <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">Last Man Standing Competitions</p>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
           </div>
 
           <!-- Main Content -->
@@ -1986,8 +1983,7 @@ const buildOrganiserRoundEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
-            <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">Last Man Standing Competitions</p>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
           </div>
 
           <!-- Main Content -->
@@ -2188,7 +2184,7 @@ ${usageTextRows}
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -2383,7 +2379,7 @@ that takes.
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -2550,7 +2546,7 @@ const buildShareReminderEmail = (email, templateData) => {
         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 0;">
 
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -2711,7 +2707,7 @@ const buildGameStartReminderEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -2870,7 +2866,7 @@ const buildFixtureReminderEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -3044,7 +3040,7 @@ const buildResultReminderEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -3241,7 +3237,7 @@ const buildMatchdayGameCompleteEmail = (email, templateData) => {
         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 0;">
 
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -3412,7 +3408,7 @@ const buildGameCompleteEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -3711,7 +3707,7 @@ ${dashboardUrl}`;
         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 0;">
 
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${subtitle}</p>
           </div>
 
@@ -3983,7 +3979,7 @@ const buildRoundOverEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name} — Round ${round_number}</p>
           </div>
 
@@ -4157,7 +4153,7 @@ const buildHintEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -4303,7 +4299,7 @@ const buildBroadcastEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
           </div>
 
           <!-- Main Content -->
@@ -4421,7 +4417,7 @@ const buildMatchdayWelcomeEmail = (email, templateData) => {
         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 0;">
 
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -4590,7 +4586,7 @@ const buildWelcomeCompetitionEmail = (email, templateData) => {
 
           <!-- Header -->
           <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
             <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">${competition_name}</p>
           </div>
 
@@ -4770,7 +4766,7 @@ const sendOrganiserTipEmail = async (templateData) => {
                 You received this tip because you're the organiser of <strong>${competition_name}</strong>
               </p>
               <p style="color: #cbd5e1; font-size: 12px; margin: 16px 0 0 0;">
-                LMS Local - Last Man Standing Competitions
+                LMS Local - Football competitions
               </p>
             </div>
           </div>
@@ -4791,7 +4787,7 @@ const sendOrganiserTipEmail = async (templateData) => {
 
       ---
       You received this tip because you're the organiser of ${competition_name}
-      LMS Local - Last Man Standing Competitions
+      LMS Local - Football competitions
     `;
 
     // Send email via Resend
@@ -4893,7 +4889,7 @@ const sendOnboardingNotification = async (applicationData) => {
             </div>
 
             <div style="text-align: center; margin-top: 20px; color: #9ca3af; font-size: 12px;">
-              <p>LMS Local - Admin-first Last Man Standing competitions</p>
+              <p>LMS Local - Football competitions</p>
             </div>
           </div>
         </body>
@@ -4956,7 +4952,7 @@ const sendOnboardingConfirmation = async (email, contactName) => {
           <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 20px;">
             <div style="text-align: center; margin-bottom: 30px;">
               <h1 style="color: #10b981; margin: 0;">LMS Local</h1>
-              <p style="color: #666; margin: 5px 0 0 0;">Last Man Standing Competitions</p>
+              <p style="color: #666; margin: 5px 0 0 0;">Football competitions</p>
             </div>
 
             <div style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); padding: 30px; border-radius: 10px; text-align: center;">
@@ -4982,7 +4978,7 @@ const sendOnboardingConfirmation = async (email, contactName) => {
             </div>
 
             <div style="text-align: center; margin-top: 20px; color: #9ca3af; font-size: 12px;">
-              <p>LMS Local - Admin-first Last Man Standing competitions</p>
+              <p>LMS Local - Football competitions</p>
               <p>We'll be in touch soon!</p>
             </div>
           </div>
@@ -5008,7 +5004,7 @@ const sendOnboardingConfirmation = async (email, contactName) => {
 
       We'll be in touch soon!
 
-      LMS Local - Admin-first Last Man Standing competitions
+      LMS Local - Football competitions
     `;
 
     const result = await sendEmail({
@@ -5068,7 +5064,7 @@ const sendCompetitionAnnouncementEmail = async (email, templateData) => {
 
             <!-- Header -->
             <div style="background-color: #1e293b; padding: 30px 20px; text-align: center;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local</h1>
+              <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">LMS Local <span style="color: #cbd5e1; font-size: 14px; font-weight: 400; display: inline-block;">&middot; Football competitions</span></h1>
               <p style="color: #cbd5e1; margin: 8px 0 0 0; font-size: 14px;">New Competition Available</p>
             </div>
 
@@ -5118,7 +5114,7 @@ const sendCompetitionAnnouncementEmail = async (email, templateData) => {
             <!-- Footer -->
             <div style="background-color: #f8fafc; padding: 20px 30px; border-top: 1px solid #e2e8f0;">
               <p style="color: #94a3b8; font-size: 12px; margin: 0 0 4px 0;">
-                LMS Local - Last Man Standing Competitions
+                LMS Local - Football competitions
               </p>
               <p style="color: #cbd5e1; font-size: 11px; margin: 0 0 8px 0;">
                 ${email}
@@ -5155,7 +5151,7 @@ Good luck!
 The LMS Local Team
 
 ---
-LMS Local - Last Man Standing Competitions
+LMS Local - Football competitions
 ${email}
 
 Unsubscribe from competition announcements: ${unsubscribeUrl}
