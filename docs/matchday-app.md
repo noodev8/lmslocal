@@ -275,7 +275,7 @@ Reference: `lmslocal-web/src/app/game/[id]/table/page.tsx`, and `docs/matchday.m
 - **No score is negative** since 3 / 1 / 0 (2026-11-23). A lost match shows `LOST 0`.
 - **Won / Drew / Lost are read from the match result, never from the points.** `result` is a team
   short code or `'DRAW'`. Your team = result → Won; `'DRAW'` → Drew; otherwise Lost; a settled
-  prediction with no result → Void (a postponement fixed by hand). Reading "3 points = won" breaks
+  prediction with no result, or a `VOID` result (not played, §5.4 of matchday.md) → Void. Reading "3 points = won" breaks
   the day the scoring changes. Same rule as `outcomeWord` in `games.ts`.
 - **Signed points**: `+3`, `+1`, `0`. A negative would use a typographic minus (U+2212, not a
   hyphen); none occurs under 3 / 1 / 0.

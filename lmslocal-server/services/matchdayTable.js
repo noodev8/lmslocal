@@ -83,14 +83,14 @@ async function getMatchdayTables(competitionIds, { client } = {}) {
     ),
     -- Won / drew / lost are read from the match result, never from the points: they describe what
     -- happened, and points describe what it was worth. Counting "points = 3" as a win would
-    -- quietly break the day the scoring changes. A settled prediction with no result (a
-    -- postponement fixed by hand to 0) is none of the three.
+    -- quietly break the day the scoring changes. A VOID match (not played, scored 0 -
+    -- docs/matchday.md §5.4) is none of the three, nor is a settled prediction with no result.
     scores AS (
       SELECT p.user_id, p.round_id,
              COALESCE(SUM(p.points), 0)                                                  AS points,
              COUNT(*) FILTER (WHERE p.points IS NOT NULL AND f.result = p.team)          AS wins,
              COUNT(*) FILTER (WHERE p.points IS NOT NULL AND f.result = 'DRAW')          AS draws,
-             COUNT(*) FILTER (WHERE p.points IS NOT NULL AND f.result <> 'DRAW'
+             COUNT(*) FILTER (WHERE p.points IS NOT NULL AND f.result NOT IN ('DRAW', 'VOID')
                                                          AND f.result <> p.team)         AS losses,
              COUNT(p.points)                                                             AS settled
       FROM prediction p

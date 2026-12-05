@@ -144,6 +144,10 @@ async function findLmsItems() {
         LIMIT 1
       ) AS chosen_team_name,
       pp.outcome,
+      -- Their match was not played (VOID): they went through without their team winning, and
+      -- the email must not say it won. services/fixtureResult.js. A scalar on the row's own
+      -- fixture, NULL for a missed pick.
+      (SELECT f.result = 'VOID' FROM fixture f WHERE f.id = pp.fixture_id) AS pick_void,
       cu.status              AS player_status,
       cu.lives_remaining,
 
@@ -386,6 +390,7 @@ async function lmsTemplateData(candidate) {
     chosen_team,
     chosen_team_name,
     outcome,
+    pick_void,
     player_status,
     lives_remaining,
     survivors_count,
@@ -430,6 +435,7 @@ async function lmsTemplateData(candidate) {
     */
     chosen_team: chosen_team_name || chosen_team,
     outcome,
+    pick_void: pick_void === true,
     missed_pick: chosen_team === 'NO-PICK',
     survived: player_status === 'active',
     lives_remaining: Number(lives_remaining) || 0,

@@ -37,7 +37,8 @@ Options:
   --fixture <id>          address one fixture directly (single competition)
   --teams <HOME-AWAY>     address by team pairing, e.g. ARS-COV
   --kickoff <timestamp>   required with --teams; matches fixture.kickoff_time exactly
-  --result <TEAM|DRAW>    the result the fixture should have had (team short code, or DRAW)
+  --result <TEAM|DRAW|VOID> the result the fixture should have had (team short code, DRAW, or
+                          VOID for a match not played after the lock - services/fixtureResult.js)
   --apply                 write the correction (default is assess only)
   --verify                run the health check instead of a correction
   --competition <id>      limit --verify to one competition
@@ -46,6 +47,7 @@ Options:
 
 require('dotenv').config();
 const { query, transaction, pool } = require('../database');
+const { DRAW, VOID, pickOutcome } = require('../services/fixtureResult');
 const { rescoreFixture, completeMatchday } = require('../services/matchdayScoring');
 const { getMatchdayTable } = require('../services/matchdayTable');
 
@@ -187,8 +189,8 @@ const assess = async (fixtureId, newResult) => {
     currentResult: fixture.result
   });
 
-  // The result must name a team in this fixture, or be a draw.
-  const valid = [fixture.home_team_short, fixture.away_team_short, 'DRAW'];
+  // The result must name a team in this fixture, or be a draw or a void.
+  const valid = [fixture.home_team_short, fixture.away_team_short, DRAW, VOID];
   if (!valid.includes(newResult)) {
     // Return immediately - every projection below is computed against this value, and showing a
     // player impact derived from a result the fixture cannot have had is worse than showing none.
@@ -282,7 +284,7 @@ const assess = async (fixtureId, newResult) => {
     ORDER BY au.display_name
   `, [fixtureId, fixture.competition_id]);
 
-  const outcomeFor = (team) => (newResult === 'DRAW' || team !== newResult) ? 'LOSE' : 'WIN';
+  const outcomeFor = (team) => pickOutcome(team, newResult);
   const livesFor = (losses) => Math.max(fixture.lives_per_player - losses, 0);
   const statusFor = (losses) => (losses > fixture.lives_per_player ? 'out' : 'active');
 
@@ -648,7 +650,7 @@ const main = async () => {
     return;
   }
 
-  if (!opts.newResult) throw new Error('--result is required (a team short code, or DRAW)');
+  if (!opts.newResult) throw new Error('--result is required (a team short code, DRAW or VOID)');
   if (!opts.fixtureId && !opts.teams) throw new Error('Address the fixture with --fixture or --teams');
   if (opts.teams && !opts.kickoff) throw new Error('--teams needs --kickoff');
 

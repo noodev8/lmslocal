@@ -37,7 +37,9 @@ Success Response (ALWAYS HTTP 200):
         "team": "CHE",                    // string, team short code
         "team_full_name": "Chelsea",      // string, full team name
         "fixture": "Chelsea vs Arsenal",  // string, fixture description
-        "outcome": "pending"              // string, outcome: "pending", "WIN", "LOSE", "NO_PICK"
+        "outcome": "pending",             // string, outcome: "pending", "WIN", "LOSE", "NO_PICK"
+        "void": false                     // boolean, the match was not played after the lock - a WIN
+                                          //   that is not a win to show (services/fixtureResult.js)
       },
       "elimination_pick": null            // object|null, only for eliminated players
     }
@@ -326,6 +328,7 @@ router.post('/', verifyToken, async (req, res) => {
           WHEN p.id IS NULL THEN 'NO_PICK'
           ELSE 'pending'
         END as pick_outcome,
+        (f.result = 'VOID') IS TRUE as pick_void,
 
         -- Elimination info (for eliminated players only)
         pp_elim.round_id as elim_round_id,
@@ -384,7 +387,8 @@ router.post('/', verifyToken, async (req, res) => {
           team: row.pick_team,
           team_full_name: row.pick_team_full_name,
           fixture: row.pick_fixture,
-          outcome: row.pick_outcome
+          outcome: row.pick_outcome,
+          void: row.pick_void
         };
       }
 

@@ -164,10 +164,11 @@ class MatchdayFixture {
     return null;
   }
 
-  /// "Nottm Forest won", "Draw", or null before the result.
+  /// "Nottm Forest won", "Draw", "Void: not played", or null before the result.
   String? get resultText {
     if (result == null) return null;
     if (result == 'DRAW') return 'Draw';
+    if (result == 'VOID') return 'Void: not played';
     return '${teamName(result) ?? result} won';
   }
 }

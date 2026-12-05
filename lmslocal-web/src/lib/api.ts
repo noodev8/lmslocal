@@ -313,7 +313,7 @@ export interface MatchdayFixture {
   away_team: string;
   away_team_short: string;
   kickoff_time: string;
-  /** A team short code or 'DRAW'; null until the result is in. */
+  /** A team short code, 'DRAW' or 'VOID' (not played, scores 0); null until the result is in. */
   result: string | null;
   settled: boolean;
   /** Null means skipped. */
@@ -1510,7 +1510,8 @@ export const promoteApi = {
       home_team_short: string;
       away_team_short: string;
       result: string | null;
-      outcome: 'home_win' | 'away_win' | 'draw' | null;
+      /** 'void': not played after the lock - everyone in it went through. */
+      outcome: 'home_win' | 'away_win' | 'draw' | 'void' | null;
       kickoff_time: string;
       home_picks: number;
       away_picks: number;
@@ -1573,7 +1574,8 @@ export interface OrganizerFixtureWithResult {
   home_team: string;
   away_team: string;
   kickoff_time: string;
-  /** Winning team's short code, or the literal 'DRAW'. Not 'home_win'/'away_win'. */
+  /** Winning team's short code, or the literal 'DRAW' or 'VOID' (not played; everyone in it goes
+   * through). Not 'home_win'/'away_win'. */
   result: string | null;
   /** Timestamp the eliminations for this fixture were applied, or null. Not a boolean. */
   processed: string | null;
@@ -1591,7 +1593,7 @@ export const organizerApi = {
   // Set single fixture result
   // 'clear' un-sets a result entered by mistake. Refused once the fixture is processed, same as
   // any other change.
-  setResult: (fixture_id: number, result: 'home_win' | 'away_win' | 'draw' | 'clear') =>
+  setResult: (fixture_id: number, result: 'home_win' | 'away_win' | 'draw' | 'void' | 'clear') =>
     api.post('/organizer-set-result', { fixture_id, result }),
 
   // Process all results for round (eliminations, no-picks, completion)

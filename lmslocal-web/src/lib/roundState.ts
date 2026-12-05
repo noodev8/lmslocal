@@ -39,7 +39,7 @@ export type RoundPhase =
  * The fields of a fixture the machine actually reads.
  *
  * Note the shapes, which are not the obvious ones:
- * - `result` is a team short code or the literal string 'DRAW' — never 'home_win'/'away_win'.
+ * - `result` is a team short code or the literal string 'DRAW' or 'VOID' — never 'home_win'/'away_win'.
  *   That vocabulary belongs to the result buttons and is converted at the UI boundary.
  * - `processed` is a timestamp or null, not a boolean.
  */
@@ -650,11 +650,12 @@ function formatLong(date: Date): string {
 /* ---------------------------------------------------------------------------------------------
  * Result vocabulary
  *
- * The database stores a winning team's short code or 'DRAW'; the result buttons speak in
- * home/away/draw. Converting in one place keeps that mismatch from spreading.
+ * The database stores a winning team's short code, 'DRAW' or 'VOID'; the result buttons speak in
+ * home/away/draw/void. Converting in one place keeps that mismatch from spreading. VOID is a match
+ * not played after the lock: everyone who picked it goes through (server services/fixtureResult.js).
  * ------------------------------------------------------------------------------------------- */
 
-export type ResultOutcome = 'home_win' | 'away_win' | 'draw';
+export type ResultOutcome = 'home_win' | 'away_win' | 'draw' | 'void';
 
 export function outcomeFromResult(
   result: string | null,
@@ -663,6 +664,7 @@ export function outcomeFromResult(
 ): ResultOutcome | null {
   if (!result) return null;
   if (result === 'DRAW') return 'draw';
+  if (result === 'VOID') return 'void';
   if (result === homeTeamShort) return 'home_win';
   if (result === awayTeamShort) return 'away_win';
   return null;

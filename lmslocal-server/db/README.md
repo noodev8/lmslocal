@@ -85,7 +85,9 @@ against a customer's competition mails real people.**
   (`services/matchdayTable.js`). Filter `game_type = 'lms'` before reading LMS figures.
 - `competition.status` is uppercase (`SETUP`, `ACTIVE`, `COMPLETE`); `competition_user.status` is
   a different column and lowercase (`active`, `out`). Both are correct.
-- `fixture.result` is the winning team's `short_name` or `'DRAW'`; NULL means not yet resulted.
+- `fixture.result` is the winning team's `short_name`, `'DRAW'`, or `'VOID'` (not played after the
+  lock; every pick on it wins - `services/fixtureResult.js`); NULL means not yet resulted. In
+  `fixture_load` a void is staged as -1 v -1.
 - `pick.user_id` / `pick.team` vs `player_progress.player_id` / `player_progress.chosen_team`.
 - `player_progress` has more rows than `pick` by design: a missed pick is a `LOSE` progress row
   with no `pick`. Count eliminations from `player_progress`.

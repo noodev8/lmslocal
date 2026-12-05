@@ -81,10 +81,11 @@ Between creation and promotion, round 1's fixtures and lock time are provisional
 hand-keyed calendar data that may move. Promotion is what confirms them, and the existing push
 reconciles the round to the confirmed batch.
 
-**Void and postponed fixtures are operator-fixed by hand.** There is no postponement concept
-anywhere in the codebase today and this design does not add one. It does widen the window in
-which a fixture can move — from hours to a week or two — so the manual fix will be needed more
-often than never. Accepted deliberately; automate only if it repeats.
+**A fixture that moves before the lock is operator-fixed by hand.** This design does not add a
+way to reschedule one. It does widen the window in which a fixture can move — from hours to a week
+or two — so the manual fix will be needed more often than never. Accepted deliberately; automate
+only if it repeats. A match not played *after* the lock is different, and is built: it is resulted
+VOID (2026-12-05, `results-processing-logic.md`, "A void match").
 
 ## 4. Schema
 

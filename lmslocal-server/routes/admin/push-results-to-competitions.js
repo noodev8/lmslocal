@@ -100,6 +100,7 @@ const express = require('express');
 const { transaction } = require('../../database');       // Destructured database import from central pooling (using transaction for atomicity)
 const { logApiCall } = require('../../utils/apiLogger');  // API logging utility
 const { verifyAdminToken } = require('../../middleware/admin-auth');
+const { pickOutcome, resultFromScores } = require('../../services/fixtureResult');
 const router = express.Router();
 
 router.post('/', verifyAdminToken, async (req, res) => {
@@ -160,14 +161,9 @@ router.post('/', verifyAdminToken, async (req, res) => {
 
       for (const resultData of resultsData) {
         // Calculate the winner or draw from the scores
-        let resultValue;
-        if (resultData.home_score > resultData.away_score) {
-          resultValue = resultData.home_team_short;  // Home team won
-        } else if (resultData.away_score > resultData.home_score) {
-          resultValue = resultData.away_team_short;  // Away team won
-        } else {
-          resultValue = 'DRAW';  // It's a draw
-        }
+        const resultValue = resultFromScores(
+          resultData.home_team_short, resultData.away_team_short, resultData.home_score, resultData.away_score
+        );
 
         // Update all matching fixtures in SUBSCRIBED competitions only
         // Only updates fixtures where:
@@ -313,16 +309,8 @@ router.post('/', verifyAdminToken, async (req, res) => {
 
             // Process each pick and determine outcome
             for (const pick of picksResult.rows) {
-              let outcome;
-
-              // Determine outcome based on pick vs fixture result
-              if (fixture.result === 'DRAW') {
-                outcome = 'LOSE'; // Draw eliminates all players
-              } else if (pick.team === fixture.result) {
-                outcome = 'WIN';  // Player picked winning team
-              } else {
-                outcome = 'LOSE'; // Player picked losing team
-              }
+              // A draw loses for everyone, a VOID match wins for everyone - services/fixtureResult.js
+              const outcome = pickOutcome(pick.team, fixture.result);
 
               // Update pick outcome
               await client.query(`

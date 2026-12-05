@@ -59,6 +59,7 @@ const { isLmsCompetition, NOT_LMS_RESPONSE } = require('../services/gameType');
 const { logApiCall } = require('../utils/apiLogger');
 const { canManageResults } = require('../utils/permissions');
 const { promoteCompetitionIfStarted } = require('../services/competitionStatus');
+const { pickOutcome } = require('../services/fixtureResult');
 const router = express.Router();
 
 router.post('/', verifyToken, async (req, res) => {
@@ -218,16 +219,8 @@ router.post('/', verifyToken, async (req, res) => {
 
         // Process each pick and determine outcome
         for (const pick of picksResult.rows) {
-          let outcome;
-
-          // Determine outcome based on pick vs fixture result
-          if (fixture.result === 'DRAW') {
-            outcome = 'LOSE'; // Draw eliminates all players
-          } else if (pick.team === fixture.result) {
-            outcome = 'WIN';  // Player picked winning team
-          } else {
-            outcome = 'LOSE'; // Player picked losing team
-          }
+          // A draw loses for everyone, a VOID match wins for everyone - services/fixtureResult.js
+          const outcome = pickOutcome(pick.team, fixture.result);
 
           // Update pick outcome
           await client.query(`

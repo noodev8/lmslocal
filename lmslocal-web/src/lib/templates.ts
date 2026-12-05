@@ -230,7 +230,7 @@ function formatFixtureResults(fixtures: Array<{
   home_team: string;
   away_team: string;
   result: string | null;
-  outcome: 'home_win' | 'away_win' | 'draw' | null;
+  outcome: 'home_win' | 'away_win' | 'draw' | 'void' | null;
   survivors: number;
   eliminated: number;
 }>): string {
@@ -250,7 +250,10 @@ function formatFixtureResults(fixtures: Array<{
       return `${f.home_team} vs ${f.away_team} - No result yet`;
     }
 
-    if (f.outcome === 'draw') {
+    if (f.outcome === 'void') {
+      return `⏸️ ${f.home_team} vs ${f.away_team} (Void - not played)
+   ✅ ${f.survivors} through`;
+    } else if (f.outcome === 'draw') {
       return `💔 ${f.home_team} vs ${f.away_team} (Draw)\n   💔 ${f.eliminated} eliminated`;
     } else if (f.outcome === 'home_win') {
       return `✅ ${f.home_team} vs ${f.away_team} (${f.home_team} won)\n   ✅ ${f.survivors} survived | ❌ ${f.eliminated} eliminated`;
@@ -293,7 +296,7 @@ export function replaceTemplateVariables(
       home_team: string;
       away_team: string;
       result: string | null;
-      outcome: 'home_win' | 'away_win' | 'draw' | null;
+      outcome: 'home_win' | 'away_win' | 'draw' | 'void' | null;
       survivors: number;
       eliminated: number;
     }>;

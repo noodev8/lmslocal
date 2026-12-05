@@ -3,34 +3,35 @@
 API Route: organizer-set-result
 =======================================================================================================================================
 Method: POST
-Purpose: Sets or clears the result for a single fixture. Converts win/draw choice to the appropriate team short code or "DRAW";
+Purpose: Sets or clears the result for a single fixture. Converts win/draw/void choice to the appropriate team short code,
+         "DRAW" or "VOID" (a match not played after the lock - every pick on it wins, services/fixtureResult.js);
          "clear" sets the result back to NULL so a mis-tap can be undone.
          Does NOT process eliminations - that happens separately via organizer-process-results.
 =======================================================================================================================================
 Request Payload:
 {
   "fixture_id": 456,                          // integer, required - Fixture ID
-  "result": "home_win"                        // string, required - "home_win", "away_win", "draw", or "clear"
+  "result": "home_win"                        // string, required - "home_win", "away_win", "draw", "void", or "clear"
 }
 
 Success Response (ALWAYS HTTP 200):
 {
   "return_code": "SUCCESS",
   "fixture_id": 456,                          // integer, Fixture that was updated
-  "result": "ARS",                            // string|null, Value saved ("ARS", "CHE", "DRAW", or null when cleared)
+  "result": "ARS",                            // string|null, Value saved ("ARS", "CHE", "DRAW", "VOID", or null when cleared)
   "message": "Result saved"                   // string, Confirmation message
 }
 
 Error Response (ALWAYS HTTP 200):
 {
   "return_code": "INVALID_RESULT",
-  "message": "Result must be: home_win, away_win, draw, or clear"
+  "message": "Result must be: home_win, away_win, draw, void, or clear"
 }
 =======================================================================================================================================
 Return Codes:
 "SUCCESS"
 "MISSING_FIELDS"           - Required fields are missing
-"INVALID_RESULT"           - Result type is not valid (must be home_win, away_win, draw, or clear)
+"INVALID_RESULT"           - Result type is not valid (must be home_win, away_win, draw, void, or clear)
 "UNAUTHORIZED"             - User is not the organiser of this competition
 "FIXTURE_NOT_FOUND"        - Fixture doesn't exist
 "AUTOMATED_COMPETITION"    - Competition uses fixture_service (automated mode)
@@ -47,6 +48,7 @@ const { verifyToken } = require('../middleware/auth');
 const { isLmsCompetition, NOT_LMS_RESPONSE } = require('../services/gameType');
 const { logApiCall } = require('../utils/apiLogger');
 const { canManageResults } = require('../utils/permissions');
+const { DRAW, VOID } = require('../services/fixtureResult');
 const router = express.Router();
 
 router.post('/', verifyToken, async (req, res) => {
@@ -85,11 +87,11 @@ router.post('/', verifyToken, async (req, res) => {
     // Validate result type. "clear" un-sets a result the organiser entered by mistake; it takes
     // the identical path to a set, so every guard below - permission, automated, round locked,
     // already processed - applies to it too. A processed fixture stays immutable either way.
-    const validResults = ['home_win', 'away_win', 'draw', 'clear'];
+    const validResults = ['home_win', 'away_win', 'draw', 'void', 'clear'];
     if (!validResults.includes(result)) {
       return res.status(200).json({
         return_code: "INVALID_RESULT",
-        message: "Result must be: home_win, away_win, draw, or clear"
+        message: "Result must be: home_win, away_win, draw, void, or clear"
       });
     }
 
@@ -179,7 +181,10 @@ router.post('/', verifyToken, async (req, res) => {
         resultValue = fixture.away_team_short;
         break;
       case 'draw':
-        resultValue = 'DRAW';
+        resultValue = DRAW;
+        break;
+      case 'void':
+        resultValue = VOID;
         break;
       case 'clear':
         // NULL is the same "no result yet" the fixture was created with, so the round drops back

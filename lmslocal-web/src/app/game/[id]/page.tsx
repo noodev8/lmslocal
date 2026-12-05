@@ -212,7 +212,7 @@ function UnifiedGameDashboard() {
   } | null>(null);
   const [myPickLoaded, setMyPickLoaded] = useState(false);
   // How their pick actually finished, once the result is in. Null while the fixture is unplayed.
-  const [myPickOutcome, setMyPickOutcome] = useState<'won' | 'lost' | 'draw' | null>(null);
+  const [myPickOutcome, setMyPickOutcome] = useState<'won' | 'lost' | 'draw' | 'void' | null>(null);
   const myPickOutcomeLoadedRef = useRef(false);
 
   // The round that knocked them out, for a player who is no longer in. Their current-round pick
@@ -632,7 +632,10 @@ function UnifiedGameDashboard() {
             const fixture = (response.data.fixtures || []).find(f => f.id === pick.fixture_id);
             if (!fixture?.result) return;
             setMyPickOutcome(
-              fixture.result === pick.team
+              // VOID: not played after the lock - through, but not a win to show in green.
+              fixture.result === 'VOID'
+                ? 'void'
+                : fixture.result === pick.team
                 ? 'won'
                 // `result` holds the winning team's short name, or the string below for a draw -
                 // see lmslocal-server/db/README.md.
@@ -1030,6 +1033,8 @@ function UnifiedGameDashboard() {
                     className={`${LABEL} flex flex-none items-center gap-1 ${
                       myPickOutcome === 'won'
                         ? 'font-semibold text-moss hover:opacity-80'
+                        : myPickOutcome === 'void'
+                        ? 'text-ink hover:opacity-80'
                         : myPickOutcome
                         ? 'text-overprint hover:opacity-80'
                         : 'text-ink-fade hover:text-ink'
@@ -1041,6 +1046,8 @@ function UnifiedGameDashboard() {
                       ? 'Lost'
                       : myPickOutcome === 'draw'
                       ? 'Draw'
+                      : myPickOutcome === 'void'
+                      ? 'Void: through'
                       : myPick
                       ? 'Locked in'
                       : 'Locked'}

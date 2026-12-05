@@ -3627,6 +3627,9 @@ const roundOverLineFor = (item, trackingId) => {
     const won = String(item.outcome).toUpperCase() === 'WIN';
     if (item.missed_pick) {
       result = item.survived ? 'No pick: lost a life, still in' : 'No pick: out';
+    } else if (item.pick_void) {
+      // Through without their team winning - services/fixtureResult.js
+      result = `${item.chosen_team}'s match was void: through`;
     } else if (won) {
       result = `${item.chosen_team} won: through`;
     } else {
@@ -3779,12 +3782,20 @@ ${footer.text}
  * @returns {string}
  */
 const lmsRoundOverResultLine = (d) => {
-  const { round_number, chosen_team, outcome, missed_pick, survived, lives_remaining, competition_complete, competition_name } = d;
+  const { round_number, chosen_team, outcome, missed_pick, pick_void, survived, lives_remaining, competition_complete, competition_name } = d;
   if (missed_pick && survived) {
     return `You did not get a pick in for Round ${round_number}. That cost you a life — you have ${lives_remaining} left, and you are still in.`;
   }
   if (missed_pick) {
     return `You did not get a pick in for Round ${round_number}, and that is you out.`;
+  }
+  // Their match was not played after the lock (VOID): through, but their team did not win, so the
+  // two lines below would be untrue. services/fixtureResult.js
+  if (pick_void && competition_complete) {
+    return `You picked ${chosen_team}, and their match was not played, so it counts as void and you go through — and that is the last round.`;
+  }
+  if (pick_void) {
+    return `You picked ${chosen_team}, and their match was not played, so it counts as void and you go through to the next round.`;
   }
   if (String(outcome).toUpperCase() === 'WIN' && competition_complete) {
     // No next round to be through to. What it actually won them is the ending block's business,

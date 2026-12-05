@@ -240,7 +240,9 @@ export default function PlayerResultsPage() {
             const homeWon = fixture.result === fixture.home_team_short;
             const awayWon = fixture.result === fixture.away_team_short;
             const isPending = !fixture.result;
-            const isDraw = !isPending && !homeWon && !awayWon;
+            // VOID: not played after the lock - everyone who picked it went through.
+            const isVoid = fixture.result === 'VOID';
+            const isDraw = !isPending && !isVoid && !homeWon && !awayWon;
             const userPickedHome = currentPick === fixture.home_team_short;
             const userPickedAway = currentPick === fixture.away_team_short;
             const userWon = (userPickedHome && homeWon) || (userPickedAway && awayWon);
@@ -274,6 +276,8 @@ export default function PlayerResultsPage() {
             const status = userPickedHome || userPickedAway
               ? isPending
                 ? 'Pick'
+                : isVoid
+                ? 'Void — you go through'
                 : userWon
                 ? 'You won'
                 : isDraw
@@ -283,10 +287,12 @@ export default function PlayerResultsPage() {
               ? 'Pending'
               : isDraw
               ? 'Draw'
+              : isVoid
+              ? 'Void'
               : '';
 
-            // "Pick" and "Draw — you lost" name no team, so the fixture line has to.
-            const markPick = isPending || isDraw;
+            // "Pick", "Void" and "Draw — you lost" name no team, so the fixture line has to.
+            const markPick = isPending || isDraw || isVoid;
 
             return (
               <div key={fixture.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
@@ -353,7 +359,10 @@ export default function PlayerResultsPage() {
                   const teamWon = fixtures.some(f => f.result === teamShort);
                   const teamLost = fixtures.some(f =>
                     (f.home_team_short === teamShort || f.away_team_short === teamShort) &&
-                    f.result && f.result !== teamShort
+                    f.result && f.result !== 'VOID' && f.result !== teamShort
+                  );
+                  const teamVoid = fixtures.some(f =>
+                    (f.home_team_short === teamShort || f.away_team_short === teamShort) && f.result === 'VOID'
                   );
 
                   return (
@@ -406,7 +415,7 @@ export default function PlayerResultsPage() {
                       {/* Always a word here, "Pending" included. A blank line held the height but
                           read as something missing rather than something not yet decided. */}
                       <p className={`${LABEL} mt-0.5 ${teamWon ? 'font-semibold text-moss' : 'text-ink-fade'}`}>
-                        {teamWon ? 'Won' : teamLost ? 'Lost' : 'Pending'}
+                        {teamWon ? 'Won' : teamLost ? 'Lost' : teamVoid ? 'Void' : 'Pending'}
                       </p>
                       {/* Sentence case, not the LABEL caps. "1 PLAYER" shouted a number nobody
                           needs shouted, and set at label weight it competed with the result. */}

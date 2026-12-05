@@ -173,6 +173,8 @@ function PendingFixturesPanel({
                 ? null
                 : outcome === 'draw'
                   ? 'DRAW'
+                  : outcome === 'void'
+                  ? 'VOID'
                   : outcome === 'home_win'
                     ? fixture.home_team_short
                     : fixture.away_team_short;
@@ -495,9 +497,11 @@ function PushFixturesPanel({
 // Results tab
 // ======================================================================================
 
-/* Derives the outcome already saved on a fixture, if any. Both scores null means unresulted. */
+/* Derives the outcome already saved on a fixture, if any. Both scores null means unresulted;
+   -1 v -1 is the token for a void (server services/fixtureResult.js). */
 function savedOutcome(fixture: StagedFixture): ResultOutcome | null {
   if (fixture.home_score === null || fixture.away_score === null) return null;
+  if (fixture.home_score === -1 && fixture.away_score === -1) return 'void';
   if (fixture.home_score > fixture.away_score) return 'home_win';
   if (fixture.away_score > fixture.home_score) return 'away_win';
   return 'draw';
@@ -646,6 +650,8 @@ function ResultsTab({
             const code =
               locked === 'draw'
                 ? 'DRAW'
+                : locked === 'void'
+                ? 'VOID'
                 : locked === 'home_win'
                   ? fixture.home_team_short
                   : fixture.away_team_short;
@@ -722,8 +728,28 @@ function ResultsTab({
                 })}
               </div>
 
+              {/* Void is wanted perhaps once a season - a match not played after the lock - so it
+                  is a faint word under the buttons, never a fourth button beside them. */}
+              <div className="mt-1 flex justify-end px-1">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setSelected((prev) => ({ ...prev, [fixture.fixture_id]: 'void' }))}
+                  className={`text-xs transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                    chosen === 'void' ? 'font-semibold text-indigo-700' : 'text-slate-400 hover:text-slate-600'
+                  }`}
+                >
+                  Void (not played)
+                </button>
+              </div>
+
               {/* Only once something is chosen. A permanently disabled Confirm on every row was
                   a screenful of dead button between the fixtures that still needed one. */}
+              {chosen === 'void' && (
+                <p className="mt-1.5 px-1 text-xs text-slate-600">
+                  Void: every LMS player who picked this match goes through, and Matchday predictions on it score 0.
+                </p>
+              )}
               {chosen && isLastResult && (
                 <p className="mt-1.5 px-1 text-xs text-indigo-700">
                   Last result: this closes the gameweek and sends the next one on the calendar.
@@ -738,6 +764,8 @@ function ResultsTab({
                 >
                   {isConfirming
                     ? 'Confirming...'
+                    : chosen === 'void'
+                    ? 'Confirm & push void'
                     : `Confirm & push ${options.find((o) => o.key === chosen)!.says}`}
                 </button>
               )}

@@ -52,7 +52,7 @@ Usage (from lmslocal-server/):
   node scripts/sandbox-round.js adopt  <competition_id>
   node scripts/sandbox-round.js open   <competition_id> [--fixtures 10] [--lock-minutes 30]
   node scripts/sandbox-round.js lock   <competition_id>
-  node scripts/sandbox-round.js result <competition_id> [HADH...] [--only 3] [--api http://localhost:3015]
+  node scripts/sandbox-round.js result <competition_id> [HADV...] [--only 3] [--api http://localhost:3015]
 
   adopt is for a test competition created through the screens. The create wizard always starts a
   fixture-service competition on the next calendar date it can, so round 1 arrives as the live
@@ -62,7 +62,7 @@ Usage (from lmslocal-server/):
   round that already has results, and does nothing to the calendar block itself.
 
   result takes one letter per fixture, in the order `status` lists them: H (home win), A (away
-  win), D (draw). Omitted, or shorter than the round, the rest are random. --only N results just
+  win), D (draw), V (void - not played, services/fixtureResult.js). Omitted, or shorter than the round, the rest are random. --only N results just
   the first N still unresulted - a Friday night's push, with the rest of the round to come.
 =======================================================================================================================================
 */
@@ -314,7 +314,7 @@ async function result(competition, args) {
     throw new Error(`Round ${round.round_number} has not locked. Run \`lock\` first - results before kickoff are refused.`);
   }
 
-  const letters = (args.find(arg => /^[HADhad]+$/.test(arg)) || '').toUpperCase();
+  const letters = (args.find(arg => /^[HADVhadv]+$/.test(arg)) || '').toUpperCase();
   const api = option(args, '--api', 'http://localhost:3015');
   const only = parseInt(option(args, '--only', String(Number.MAX_SAFE_INTEGER)), 10);
 
@@ -329,7 +329,10 @@ async function result(competition, args) {
       if (fixture.result !== null) continue;
       if (written >= only) break;
       const letter = letters[index] || 'HAD'[Math.floor(Math.random() * 3)];
-      const value = letter === 'H' ? fixture.home_team_short : letter === 'A' ? fixture.away_team_short : 'DRAW';
+      const value = letter === 'H' ? fixture.home_team_short
+        : letter === 'A' ? fixture.away_team_short
+        : letter === 'V' ? 'VOID'
+        : 'DRAW';
       await client.query(`UPDATE fixture SET result = $1 WHERE id = $2 AND result IS NULL`, [value, fixture.id]);
       written++;
     }

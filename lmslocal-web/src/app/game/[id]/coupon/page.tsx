@@ -170,6 +170,8 @@ export default function CouponPage() {
       ? null
       : f.result === 'DRAW'
         ? 'Draw'
+        : f.result === 'VOID'
+        ? 'Void: not played'
         : `${f.result === f.home_team_short ? f.home_team : f.away_team} won`,
     // No "Won +3" / "Lost 0" on the card (2026-11-27): the highlighted choice beside "Forest won"
     // already says it, and the round's points are in the line above the strip. Matchday Party still

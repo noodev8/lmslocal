@@ -22,15 +22,16 @@ UPDATE ... FROM fixture.
 THERE IS NO NO-PICK STEP. A skipped fixture has no prediction row and scores 0. Unlike LMS, not
 taking part in a match costs nothing, so there is nothing to apply when the round closes.
 
-A postponed match is not handled here yet (docs/matchday.md §5.4): it is fixed by hand in the
-database, by setting its predictions to 0 and stamping the fixture processed.
+A VOID match - not played after the round locked (docs/matchday.md §5.4) - scores 0 for every
+prediction on it. POINTS_SQL needs no branch for it: 'VOID' is never a team code, so it falls to
+the ELSE. Since 2026-12-05; before that a postponement was fixed by hand.
 =======================================================================================================================================
 */
 
 const { getMatchdayTable } = require('./matchdayTable');
 
 // For the record and for anyone reading a points column: the values settling writes. A loss
-// and the hand fix of a postponed match are both 0; won / drew / lost is read from the result,
+// and a VOID match are both 0; won / drew / lost is read from the result,
 // never from the points (matchdayTable.js).
 // DRAW is what a draw pays a prediction on the away team; on the home team a draw pays LOSS.
 const POINTS = { WIN: 3, DRAW: 1, LOSS: 0 };

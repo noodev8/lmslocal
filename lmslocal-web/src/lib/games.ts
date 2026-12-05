@@ -68,12 +68,12 @@ export function signedPoints(points: number): string {
  * The word for a settled prediction. Every state carries its word (design-system §8).
  *
  * Read from the match result, never from the points: the points say what a result was worth, and
- * would make every word wrong the day the scoring changes. No result on a settled prediction is a
- * postponement fixed by hand.
+ * would make every word wrong the day the scoring changes. 'VOID' is a match not played after the
+ * lock (scores 0); no result on a settled prediction is an older postponement fixed by hand.
  */
 export function outcomeWord(myTeam: string | null, result: string | null): string {
   if (myTeam === null) return '';
-  if (result === null) return 'Void';
+  if (result === null || result === 'VOID') return 'Void';
   if (result === 'DRAW') return 'Drew';
   return result === myTeam ? 'Won' : 'Lost';
 }

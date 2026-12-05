@@ -293,14 +293,11 @@ No new push rule is needed to stop rounds after the end. `evaluateCompetition` a
 
 **The rule: a postponed match scores 0 for every prediction on it.** Decided 2026-11-22.
 
-**Not built in version 1, deliberately.** A postponement has never happened in either game, so it
-is fixed **by hand in the database** if one does, and built properly later, for both games at
-once. LMS has the same gap: no postponement concept, a round that cannot finish processing, and
-the operator force-closing the gameweek (`docs/competition-start.md` §3).
-
-The manual fix for Matchday, through `db/write.js` (read `lmslocal-server/db/README.md` first): set
-`points = 0` on that fixture's predictions and stamp the fixture's `processed`. The round then
-counts as fully processed, and the completion check runs on the next push.
+**Built 2026-12-05, for both games at once, as the result `VOID`.** A match not played after the
+round locked is resulted VOID on the admin Results screen (the small "Void (not played)" link,
+staged as −1 v −1) and pushed like any other result. `POINTS_SQL` scores it 0 with no branch of its
+own, since 'VOID' is never a team code; the table counts it as none of won, drew or lost. In LMS the
+same result takes every player in the match through — `results-processing-logic.md`, "A void match".
 
 **Do not write `DRAW` as a stand-in.** It gives Matchday's away predictions +1, not 0, and in LMS a draw costs every
 player who picked that match a life.
@@ -726,5 +723,5 @@ competitions are separate group chats.
 | The name | "Matchday" is a working name. Common football word: fine inside LMS Local, hard to own on its own. Alternatives raised: The Coupon, Full Card, Every Match |
 | Keeping the table competitive | §1.3 — deferred to after version 1 |
 | A paper tint for Matchday's own screens | §8.5. Decided for the dashboard card only (`buff`, §8.1); whether the coupon, table and home take it too is still open. An icon per game was also suggested |
-| Postponed matches, both games | §5.4 — fixed by hand until built properly, after version 1 |
+| Postponed matches, both games | §5.4 — built 2026-12-05 as the result VOID |
 | Matchday emails | Which emails, and their rules — after launch |

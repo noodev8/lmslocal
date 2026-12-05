@@ -44,7 +44,8 @@ Parts 3 and 4 share a single gate, so in practice they are two halves of one "ro
 
 ## Part 1 — RESULT
 
-The organiser states what happened: a winning team, or a draw. Nothing else occurs. No player is
+The organiser states what happened: a winning team, a draw, or a void (see "A void match" below).
+Nothing else occurs. No player is
 affected, no life moves, no history is written.
 
 This is a **statement of fact about the match**, deliberately separated from the act of applying
@@ -127,6 +128,8 @@ keeping them separate in your head, because the first two are **recording** and 
 Picked the loser → LOSE. A **draw eliminates everyone in that fixture**, whoever they backed —
 there is no such thing as surviving a draw.
 
+A **void** match takes everyone in it through, whoever they backed — see "A void match".
+
 **Recording it.** The outcome is stamped on the pick, and a permanent history row is written for
 that player, round and fixture. The history is append-only and is never revised **during
 processing**; it is the record of what happened, kept separately from the player's current
@@ -143,6 +146,35 @@ Lives are the number of mistakes a player can still absorb, so **zero lives does
 eliminated** — it means the next loss eliminates. The displayed count floors at zero and never
 shows negative, but the elimination test uses the true value, which is allowed to go under. That
 is what lets zero mean "one more and you're out" rather than "already out".
+
+---
+
+## A void match
+
+Decided 2026-12-05. A match that is **not played after the round has locked** — postponed,
+abandoned — is resulted **VOID**, and every pick on it is a **WIN**, whichever side was picked.
+
+- The player did nothing wrong, and the round is locked, so they cannot pick again. Knocking them
+  out (as a draw would) punishes them for something outside the football.
+- They still spend the team: availability was consumed when the pick was made, and this process
+  never touches it.
+- Nothing else changes. If the void leaves one player standing, they have won, by the ordinary
+  rule in Part 4. If the last few standing were all in the void match, they all go through and
+  the game carries on.
+
+Before the lock there is nothing to decide: a player who picked the match can still change their
+pick, and one who leaves it goes through on the void like everyone else in it.
+
+A void is one result for the whole fixture, not a home or away win, because players in it backed
+different sides. It is stored as `fixture.result = 'VOID'`; staged on the fixture service as the
+token score −1 v −1, a score no real match can have. The organiser and admin results screens offer
+it as a small "Void" link, not a button beside the others — it is expected perhaps once a season.
+The rule lives once, in `services/fixtureResult.js`, which both processing paths read.
+
+Matchday has its own rule for the same result: every prediction on a void match scores 0
+(`matchday.md` §5.4).
+
+Emails and screens say "void" rather than "won": the outcome is a WIN, but the team did not win.
 
 ---
 
@@ -181,6 +213,7 @@ The competition ends when **one or fewer players remain active**, which resolves
 
 Zero survivors is a real outcome, not an error: it happens when the last players standing are all
 eliminated in the same round, because they backed the same losing team or were caught by a draw.
+(A void never causes it: nobody in a void match goes out.)
 It is not a draw in the sporting sense — it is a competition that ended with nobody left.
 
 ### Winning is decided by processing, not by fact

@@ -52,7 +52,7 @@ const ROUND_CYCLE = [
   },
   {
     title: 'Results go in',
-    body: 'By us or by you, depending on which you chose. While you are entering them, tapping a result again clears it.'
+    body: 'By us or by you, depending on which you chose. While you are entering them, tapping a result again clears it. A match called off after the lock is marked Void, and everyone who picked it goes through.'
   },
   {
     title: 'You submit the round',

@@ -67,7 +67,7 @@ const DETAILS = [
   },
   {
     title: 'A postponed match scores 0',
-    body: 'Whatever was predicted on it.'
+    body: 'Whatever was predicted on it. It shows as void.'
   },
   {
     title: 'Joining closes when round 1 locks',

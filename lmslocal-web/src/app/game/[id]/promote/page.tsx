@@ -117,7 +117,7 @@ function LmsPromotePage() {
     home_team: string;
     away_team: string;
     result: string | null;
-    outcome: 'home_win' | 'away_win' | 'draw' | null;
+    outcome: 'home_win' | 'away_win' | 'draw' | 'void' | null;
     survivors: number;
     eliminated: number;
   }> | null>(null);

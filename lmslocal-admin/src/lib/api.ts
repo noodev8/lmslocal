@@ -433,7 +433,9 @@ export interface FixturePair {
   away_team_short: string;
 }
 
-export type ResultOutcome = 'home_win' | 'away_win' | 'draw';
+/* 'void': the match was not played after the round locked. Every LMS pick on it goes through and
+   every Matchday prediction scores 0. Staged as -1 v -1 (server services/fixtureResult.js). */
+export type ResultOutcome = 'home_win' | 'away_win' | 'draw' | 'void';
 
 export type TeamListsResponse = ApiResponse & {
   team_lists?: FixtureTeamList[];

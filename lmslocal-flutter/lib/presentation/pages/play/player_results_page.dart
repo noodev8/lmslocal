@@ -577,7 +577,9 @@ class _PlayerResultsPageState extends State<PlayerResultsPage> {
     final homeWon = fixture.result == fixture.homeTeamShort;
     final awayWon = fixture.result == fixture.awayTeamShort;
     final isPending = fixture.result == null || fixture.result!.isEmpty;
-    final isDraw = !isPending && !homeWon && !awayWon;
+    // VOID: not played after the lock - everyone who picked it went through.
+    final isVoid = fixture.result == 'VOID';
+    final isDraw = !isPending && !isVoid && !homeWon && !awayWon;
 
     final userWon = (homeIsUserPick && homeWon) || (awayIsUserPick && awayWon);
 
@@ -587,17 +589,19 @@ class _PlayerResultsPageState extends State<PlayerResultsPage> {
       // team name establishes whose it is on exactly the rows that carry one.
       status = isPending
           ? 'Pick'
-          : userWon
+          : isVoid
+              ? 'Void — you go through'
+              : userWon
               ? 'You won'
               : isDraw
                   ? 'Draw — you lost'
                   : 'You lost';
     } else {
-      status = isPending ? 'Pending' : (isDraw ? 'Draw' : '');
+      status = isPending ? 'Pending' : (isDraw ? 'Draw' : (isVoid ? 'Void' : ''));
     }
 
     final Color statusColor;
-    if (isUserFixture && !isPending) {
+    if (isUserFixture && !isPending && !isVoid) {
       statusColor = userWon ? CouponTheme.moss : CouponTheme.overprint;
     } else if (isPending) {
       statusColor = CouponTheme.inkFade;
@@ -616,7 +620,7 @@ class _PlayerResultsPageState extends State<PlayerResultsPage> {
     // than a deletion: neither team wins, so neither is bold or faded, and
     // "Draw — you lost" cannot say which name was picked. The underline is the
     // only thing carrying it there. Pending rows are the same case.
-    final markThePick = isPending || isDraw;
+    final markThePick = isPending || isDraw || isVoid;
     TextStyle teamStyle(bool won, bool lost, bool isPick) =>
         CouponTheme.dataText.copyWith(
           fontSize: 15,
@@ -708,7 +712,8 @@ class _TeamPickInfo {
   bool get didLose {
     if (result == null || result!.isEmpty) return false;
 
-    // If result exists but doesn't match this team, they lost (including draws)
-    return result != shortName;
+    // If result exists but doesn't match this team, they lost (including draws).
+    // A VOID match was not played, so nobody in it lost.
+    return result != 'VOID' && result != shortName;
   }
 }

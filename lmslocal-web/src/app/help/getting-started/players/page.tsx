@@ -44,7 +44,7 @@ const SCENARIOS = [
   },
   {
     q: 'Your team’s match was postponed',
-    a: 'There is no automatic void. The fixture stays unresulted and the round waits. What happens next is your organiser’s decision, so ask them.'
+    a: 'If it is called off after picks lock, the match is void and you go through, whichever team you picked. That team still counts as used. If it is called off before the lock, you can change your pick until the deadline if you would rather keep that team.'
   },
   {
     q: 'You are down to your last life',

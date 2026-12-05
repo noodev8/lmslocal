@@ -807,6 +807,9 @@ class _CompetitionHomePageState extends State<CompetitionHomePage> {
 
       for (final round in response.history) {
         if (round.roundNumber != roundNumber) continue;
+        // A VOID match takes everyone in it through, so it arrives as a win;
+        // it is not one to show as won.
+        if (round.fixtureResult == 'VOID') return PickOutcome.voided;
         return switch (round.pickResult) {
           'win' => PickOutcome.won,
           'loss' => PickOutcome.lost,

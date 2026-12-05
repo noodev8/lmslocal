@@ -1146,7 +1146,15 @@ class _PlayerHistoryModalState extends State<_PlayerHistoryModal> {
     IconData resultIcon;
     String resultText;
 
-    switch (history.pickResult.toLowerCase()) {
+    // A VOID match (not played after the lock) arrives as a win; say what it was.
+    switch (history.fixtureResult == 'VOID' ? 'void' : history.pickResult.toLowerCase()) {
+      case 'void':
+        borderColor = GameTheme.border;
+        backgroundColor = GameTheme.cardBackground;
+        iconColor = GameTheme.textMuted;
+        resultIcon = Icons.check_circle_outline;
+        resultText = 'VOID';
+        break;
       case 'win':
         borderColor = GameTheme.accentGreen;
         backgroundColor = GameTheme.accentGreen.withValues(alpha: 0.15);

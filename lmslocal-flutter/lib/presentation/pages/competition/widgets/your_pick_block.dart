@@ -8,7 +8,9 @@ import 'package:lmslocal_flutter/domain/entities/competition.dart';
 /// this player's outcome has not been written, while unknown means nothing has
 /// been asked. They render the same today and are kept apart so a future caller
 /// cannot mistake "not fetched" for "no result".
-enum PickOutcome { unknown, pending, won, lost }
+/// [voided]: the match was not played after the lock (result 'VOID'), so the
+/// player went through without their team winning.
+enum PickOutcome { unknown, pending, won, lost, voided }
 
 /// The player's own pick for the current round, and the way back to change it.
 ///
@@ -211,6 +213,9 @@ class YourPickBlock extends StatelessWidget {
       case PickOutcome.lost:
         label = 'LOST';
         colour = CouponTheme.overprint;
+      case PickOutcome.voided:
+        label = 'VOID: THROUGH';
+        colour = CouponTheme.ink;
       case PickOutcome.pending:
       case PickOutcome.unknown:
         if (picksOpen) {

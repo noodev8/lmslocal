@@ -111,6 +111,7 @@ const { logApiCall } = require('../../utils/apiLogger');
 const { verifyAdminToken } = require('../../middleware/admin-auth');
 const { promoteCompetitionIfStarted } = require('../../services/competitionStatus');
 const { settleMatchdayRound } = require('../../services/matchdayScoring');
+const { pickOutcome, resultFromScores } = require('../../services/fixtureResult');
 const router = express.Router();
 
 router.post('/', verifyAdminToken, async (req, res) => {
@@ -185,6 +186,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
       // - home_score > away_score -> result = home_team_short (home team won)
       // - away_score > home_score -> result = away_team_short (away team won)
       // - scores equal            -> result = 'DRAW'
+      // - -1 v -1                 -> result = 'VOID' (not played - services/fixtureResult.js)
       //
       // Teams alone are not unique across time - the same fixture recurs season to season - so
       // kickoff_time is what makes the match unambiguous. push-fixtures copies kickoff_time
@@ -194,14 +196,9 @@ router.post('/', verifyAdminToken, async (req, res) => {
       let fixturesUpdated = 0;
 
       for (const staged of stagedResults.rows) {
-        let resultValue;
-        if (staged.home_score > staged.away_score) {
-          resultValue = staged.home_team_short;
-        } else if (staged.away_score > staged.home_score) {
-          resultValue = staged.away_team_short;
-        } else {
-          resultValue = 'DRAW';
-        }
+        const resultValue = resultFromScores(
+          staged.home_team_short, staged.away_team_short, staged.home_score, staged.away_score
+        );
 
         const fixtureUpdateResult = await client.query(`
           UPDATE fixture
@@ -338,16 +335,8 @@ router.post('/', verifyAdminToken, async (req, res) => {
 
         // Process each pick and determine outcome
         for (const pick of picksResult.rows) {
-          let outcome;
-
-          // Determine outcome based on pick vs fixture result
-          if (fixture.result === 'DRAW') {
-            outcome = 'LOSE'; // Draw eliminates all players
-          } else if (pick.team === fixture.result) {
-            outcome = 'WIN';  // Player picked winning team
-          } else {
-            outcome = 'LOSE'; // Player picked losing team
-          }
+          // A draw loses for everyone, a VOID match wins for everyone - services/fixtureResult.js
+          const outcome = pickOutcome(pick.team, fixture.result);
 
           // Update pick outcome
           await client.query(`

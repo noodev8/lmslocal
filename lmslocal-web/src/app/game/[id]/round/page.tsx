@@ -228,12 +228,14 @@ export default function RoundPage() {
     setActionError('');
     const previous = fixture.result;
 
-    // The server stores a team code or 'DRAW', so the optimistic value has to be in that
+    // The server stores a team code, 'DRAW' or 'VOID', so the optimistic value has to be in that
     // vocabulary too - otherwise the row disagrees with itself until the next refetch.
     const optimistic = isUndo
       ? null
       : outcome === 'draw'
       ? 'DRAW'
+      : outcome === 'void'
+      ? 'VOID'
       : outcome === 'home_win'
       ? fixture.home_team_short
       : fixture.away_team_short;
@@ -450,7 +452,7 @@ export default function RoundPage() {
                    screen would be overprint and the colour would stop meaning "needs you". */
                 const homeWon = outcome === 'home_win';
                 const awayWon = outcome === 'away_win';
-                const beaten = outcome !== null && outcome !== 'draw';
+                const beaten = homeWon || awayWon;
 
                 return (
                   <div key={fixture.id} className="px-4 py-3 sm:px-5 sm:py-4">
@@ -466,8 +468,38 @@ export default function RoundPage() {
                       </span>
                       {/* Only meaningful once results are expected; before kickoff every row
                           would carry the same empty marker. */}
-                      {capabilities.showResultSlots && !outcome && (
-                        <span className={`${LABEL} flex-shrink-0 text-ink-fade`}>To play</span>
+                      {capabilities.showResultSlots && outcome !== 'void' && (
+                        <span className="flex flex-shrink-0 items-center gap-3">
+                          {!outcome && <span className={`${LABEL} text-ink-fade`}>To play</span>}
+                          {/* Void - a match not played after the lock - is wanted perhaps once a
+                              season, so it is a faint word rather than a fourth slot, and only
+                              offered while the row is still open. */}
+                          {capabilities.canEnterResults && !outcome && (
+                            <button
+                              type="button"
+                              onClick={() => handleResultClick(fixture, 'void')}
+                              title="Match not played: everyone who picked it goes through"
+                              className="text-[12px] text-ink-fade/60 underline-offset-2 hover:text-ink hover:underline"
+                            >
+                              Void
+                            </button>
+                          )}
+                        </span>
+                      )}
+                      {outcome === 'void' && (
+                        capabilities.canEnterResults ? (
+                          <button
+                            type="button"
+                            onClick={() => handleResultClick(fixture, 'void')}
+                            aria-pressed={true}
+                            title="Tap again to clear"
+                            className={`${LABEL} flex-shrink-0 text-ink`}
+                          >
+                            Void: all through
+                          </button>
+                        ) : (
+                          <span className={`${LABEL} flex-shrink-0 text-ink`}>Void: all through</span>
+                        )
                       )}
                     </div>
 

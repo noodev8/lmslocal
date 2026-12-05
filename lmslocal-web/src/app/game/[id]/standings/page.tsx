@@ -47,6 +47,8 @@ interface Player {
     team_full_name: string;
     fixture: string;
     outcome: string;
+    /** The match was not played after the lock: a WIN, but not one to show as won. */
+    void?: boolean;
   } | null;
   elimination_pick: {
     round_number: number;
@@ -497,7 +499,9 @@ export default function StandingsPage() {
                                         {player.current_pick.team_full_name}
                                       </span>
                                       <span className={`${LABEL} ${
-                                        player.current_pick.outcome === 'WIN'
+                                        player.current_pick.void
+                                          ? 'text-ink'
+                                          : player.current_pick.outcome === 'WIN'
                                           ? 'text-moss'
                                           : player.current_pick.outcome === 'LOSE'
                                           ? 'text-overprint'
@@ -508,7 +512,9 @@ export default function StandingsPage() {
                                             "Out" in the standings retired people who were
                                             still in. Whether they are out is their status,
                                             not their pick's outcome. */}
-                                        {player.current_pick.outcome === 'WIN'
+                                        {player.current_pick.void
+                                          ? 'Void'
+                                          : player.current_pick.outcome === 'WIN'
                                           ? 'Won'
                                           : player.current_pick.outcome === 'LOSE'
                                           ? player.status === 'active' ? 'Lost' : 'Out'
@@ -735,10 +741,11 @@ export default function StandingsPage() {
                           )}
                         </div>
                       </div>
+                      {/* VOID: not played after the lock, so through without a win. */}
                       <span className={`${LABEL} flex-shrink-0 ${
-                        round.pick_result === 'win' ? 'text-moss' : round.pick_result === 'loss' ? 'text-overprint' : 'text-ink-fade'
+                        round.fixture_result === 'VOID' ? 'text-ink' : round.pick_result === 'win' ? 'text-moss' : round.pick_result === 'loss' ? 'text-overprint' : 'text-ink-fade'
                       }`}>
-                        {round.pick_result === 'win' ? 'Win' : round.pick_result === 'loss' ? 'Lose' : 'Pending'}
+                        {round.fixture_result === 'VOID' ? 'Void' : round.pick_result === 'win' ? 'Win' : round.pick_result === 'loss' ? 'Lose' : 'Pending'}
                       </span>
                     </div>
                   ))}

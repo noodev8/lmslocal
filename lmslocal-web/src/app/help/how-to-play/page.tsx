@@ -87,7 +87,8 @@ const QUESTIONS: { id: string; q: string; a: string[] }[] = [
     id: 'postponed',
     q: 'What happens if a match is postponed?',
     a: [
-      'It is your organiser’s call — there is no automatic "void". Some wait for the rearranged match, others count the pick as a win. Ask yours what they do before it comes up.'
+      'If it is called off after picks have locked, the match is void and everyone who picked it goes through, whichever team they backed. You could not have picked again, so you are not punished for it. The team still counts as used.',
+      'If that leaves one player standing, they have won. If it is called off before picks lock, you can still change your pick until the deadline — and if you leave it, you go through the same way. A match that kicks off late but is still played counts as normal.'
     ]
   },
   {

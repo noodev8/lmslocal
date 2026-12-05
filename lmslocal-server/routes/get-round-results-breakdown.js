@@ -24,7 +24,7 @@ Success Response (ALWAYS HTTP 200):
       "home_team_short": "ARS",        // string, home team short code
       "away_team_short": "CHE",        // string, away team short code
       "result": "2-1",                 // string, match result (null if not completed)
-      "outcome": "home_win",           // string, outcome: 'home_win', 'away_win', 'draw', or null
+      "outcome": "home_win",           // string, outcome: 'home_win', 'away_win', 'draw', 'void', or null
       "kickoff_time": "2025-01-24T15:00:00Z", // string ISO timestamp
       "home_picks": 12,                // integer, players who picked home team
       "away_picks": 7,                 // integer, players who picked away team
@@ -85,6 +85,7 @@ const { verifyToken } = require('../middleware/auth');
 const { isLmsCompetition, NOT_LMS_RESPONSE } = require('../services/gameType');
 const { canManageResults } = require('../utils/permissions'); // Permission helper
 const { logApiCall } = require('../utils/apiLogger');
+const { VOID } = require('../services/fixtureResult');
 
 router.post('/', verifyToken, async (req, res) => {
   logApiCall('get-round-results-breakdown');
@@ -235,8 +236,13 @@ router.post('/', verifyToken, async (req, res) => {
       let eliminated = 0;
 
       if (fixture.result) {
-        // Result field contains: winner's short code (e.g., "AVL"), "DRAW", or NULL
-        if (fixture.result === 'DRAW') {
+        // Result field contains: winner's short code (e.g., "AVL"), "DRAW", "VOID", or NULL
+        if (fixture.result === VOID) {
+          // Not played after the lock: everyone in it goes through (services/fixtureResult.js)
+          outcome = 'void';
+          survivors = pickCounts.home + pickCounts.away;
+          eliminated = 0;
+        } else if (fixture.result === 'DRAW') {
           outcome = 'draw';
           survivors = 0;
           eliminated = pickCounts.home + pickCounts.away; // Both teams eliminated on draw

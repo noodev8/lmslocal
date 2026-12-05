@@ -59,6 +59,7 @@ const SECTIONS: Section[] = [
       text: 'The rules questions — draws, extra time, using a team twice, missed picks, postponed matches, everyone going out at once — are answered on the rules page.',
       links: [
         { href: '/help/how-to-play#draw', label: 'Does a draw count?' },
+        { href: '/help/how-to-play#postponed', label: 'Postponed match?' },
         { href: '/help/how-to-play#same-team', label: 'Same team twice?' },
         { href: '/help/how-to-play#deadline', label: 'When do picks lock?' },
         { href: '/help/how-to-play#everyone-out', label: 'Everyone out?' },
@@ -183,6 +184,17 @@ const SECTIONS: Section[] = [
         ]
       },
       {
+        q: 'What do I do if a match is postponed?',
+        a: [
+          {
+            p: 'If it is called off after picks have locked, it is void: everyone who picked it goes through, whichever team they backed, and the team still counts as used. If you put in your own results, tap the small Void beside the match on the Round screen, then process the round as usual. If we supply your results, we do it for you.'
+          },
+          {
+            p: 'If it is called off before picks lock, it is worth telling your players: anyone who picked it can still change their pick, and anyone who leaves it goes through on the void. A match that kicks off late but is still played is an ordinary result.'
+          }
+        ]
+      },
+      {
         q: 'What if I enter the wrong result?',
         a: [
           {
@@ -294,7 +306,7 @@ const SECTIONS: Section[] = [
             ]
           },
           {
-            p: 'The platform runs the competition; it does not referee it. Where a call is a judgement rather than a fact — a postponed match, a player who says they picked and did not — the decision is yours, and being seen to make it consistently matters more than which way you go.'
+            p: 'The platform runs the competition; it does not referee it. Where a call is a judgement rather than a fact — a player who says they picked and did not, say — the decision is yours, and being seen to make it consistently matters more than which way you go.'
           }
         ]
       }

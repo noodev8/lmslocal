@@ -22,7 +22,7 @@ Success Response (ALWAYS HTTP 200):
         "away_team": "Chelsea", 
         "home_team_short": "ARS",
         "away_team_short": "CHE",
-        "result": "ARS"                    // team_short that won, "DRAW", or null
+        "result": "ARS"                    // team_short that won, "DRAW", "VOID", or null
       }
     ],
     "player_pick": "ARS",                  // string, team short player picked, or null
@@ -122,7 +122,8 @@ router.post('/', verifyToken, async (req, res) => {
         f.home_team_short === player_pick || f.away_team_short === player_pick
       );
       if (playerFixture && playerFixture.result) {
-        if (playerFixture.result === player_pick) {
+        // VOID - not played after the lock - takes everyone in it through (services/fixtureResult.js)
+        if (playerFixture.result === player_pick || playerFixture.result === "VOID") {
           player_outcome = "won";
         } else if (playerFixture.result === "DRAW") {
           player_outcome = "lost"; // or "draw" if you handle draws differently

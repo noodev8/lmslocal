@@ -13,7 +13,7 @@ Purpose: Record the outcome of one staged fixture, ready to be pushed to every s
 Request Payload:
 {
   "fixture_id": 123,                         // integer, required - fixture_load.fixture_id
-  "result": "home_win"                       // string, required - "home_win" | "away_win" | "draw"
+  "result": "home_win"                       // string, required - "home_win" | "away_win" | "draw" | "void"
 }
 
 Success Response (ALWAYS HTTP 200):
@@ -33,7 +33,7 @@ Error Response (ALWAYS HTTP 200):
 =======================================================================================================================================
 Return Codes:
 "SUCCESS"
-"VALIDATION_ERROR"          - Missing fixture_id, or result not one of the three allowed values
+"VALIDATION_ERROR"          - Missing fixture_id, or result not one of the four allowed values
 "FIXTURE_NOT_FOUND"         - No such row in fixture_load - also what a fixture whose result was
                               already pushed looks like, since pushing deletes the row
 "TOO_EARLY"                 - The fixture's kickoff_time has not passed yet
@@ -42,6 +42,8 @@ Return Codes:
 "SERVER_ERROR"              - Database error or unexpected server failure
 =======================================================================================================================================
 Data Notes:
+- "void" is a match not played after the round locked; every pick on it wins (LMS) and every
+  prediction scores 0 (Matchday). Stored as -1 v -1 - services/fixtureResult.js.
 - fixture_load stores scores, not outcomes; push-results-to-competitions turns them into the
   winning team's short code (or 'DRAW') on the competition fixture. The scores written here are
   therefore tokens for an outcome, not real ones - a home win is always 1-0.
@@ -58,13 +60,16 @@ const express = require('express');
 const { query } = require('../../database');
 const { logApiCall } = require('../../utils/apiLogger');
 const { verifyAdminToken } = require('../../middleware/admin-auth');
+const { VOID_SCORE } = require('../../services/fixtureResult');
 const router = express.Router();
 
-// A home win is 1-0, an away win 0-1, a draw 1-1. Only the comparison matters downstream.
+// A home win is 1-0, an away win 0-1, a draw 1-1. Only the comparison matters downstream - except
+// -1 v -1, which is the token for VOID (services/fixtureResult.js).
 const RESULT_SCORES = {
   home_win: { home: 1, away: 0 },
   away_win: { home: 0, away: 1 },
-  draw: { home: 1, away: 1 }
+  draw: { home: 1, away: 1 },
+  void: { home: VOID_SCORE, away: VOID_SCORE }
 };
 
 router.post('/', verifyAdminToken, async (req, res) => {
