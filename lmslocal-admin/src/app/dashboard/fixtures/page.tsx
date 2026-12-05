@@ -22,7 +22,7 @@ round with its own deadline - which is what every round in the database currentl
 =======================================================================================================================================
 */
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -671,6 +671,8 @@ function ResultsTab({
           const chosen = selected[fixture.fixture_id];
           const isConfirming = confirming === fixture.fixture_id;
           const disabled = beforeCutoff || isConfirming;
+          // Confirming the batch's last open fixture is also the push that closes the gameweek.
+          const isLastResult = fixtures.every((f) => f.fixture_id === fixture.fixture_id || savedOutcome(f) !== null);
 
           /*
           Labelled with the three-letter code, not the club name. Three buttons across a phone
@@ -722,6 +724,11 @@ function ResultsTab({
 
               {/* Only once something is chosen. A permanently disabled Confirm on every row was
                   a screenful of dead button between the fixtures that still needed one. */}
+              {chosen && isLastResult && (
+                <p className="mt-1.5 px-1 text-xs text-indigo-700">
+                  Last result: this closes the gameweek and sends the next one on the calendar.
+                </p>
+              )}
               {chosen && (
                 <button
                   type="button"
@@ -731,7 +738,7 @@ function ResultsTab({
                 >
                   {isConfirming
                     ? 'Confirming...'
-                    : `Confirm ${options.find((o) => o.key === chosen)!.says}`}
+                    : `Confirm & push ${options.find((o) => o.key === chosen)!.says}`}
                 </button>
               )}
             </div>
@@ -777,7 +784,8 @@ nothing compounds, and a failure is still confined to the competition it happene
 
 What Push all removes is the clicking, which is the only part that was ever costing anything - a
 gameweek where everything kicks off at once is one confirm per result and then one press, instead
-of one press per competition per result.
+of one press per competition per result. Since 2026-12-05 not even that: Confirm & push starts the
+same run itself, and the button stays as the way to retry what a run left red.
 
 Clearing the staged batch is its own button because the fixture_load rows have to survive until
 the last competition has taken them - see clear-staged-batch.js.
@@ -848,9 +856,27 @@ function PushResultsPanel({
     return null;
   }, [teamList.id, setNotice]);
 
-  // Reloads when a result is confirmed, so the "x of y results in" line stays truthful.
+  /*
+  Confirming a result pushes it (Confirm & push, 2026-12-05). The confirm already is the step that
+  cannot be taken back, so a separate Push press only ever added a thing to forget - and partial
+  pushes are the designed case: no-pick penalties, completion and the Round Over email all wait
+  for the whole round to be processed, so pushing one result early tells nobody anything.
+
+  Mounting only loads. Results confirmed but not pushed before this screen opened (a run that
+  failed, a tab closed mid-run) are left for Push all / Retry rather than pushed unasked.
+  */
+  const lastResulted = useRef<number | null>(null);
   useEffect(() => {
-    load();
+    const previous = lastResulted.current;
+    lastResulted.current = resultedCount;
+    if (previous !== null && resultedCount > previous) {
+      runPushAll();
+    } else {
+      load();
+    }
+    // runPushAll is deliberately left out: it is recreated every render, and the trigger here is
+    // the count moving, not the function changing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, resultedCount]);
 
   /*
@@ -897,12 +923,43 @@ function PushResultsPanel({
     }
   };
 
-  const handlePush = async (target: PushTarget) => {
-    setNotice(null);
-    await pushOne(target.competition_id);
-    const fresh = await load();
-    if (fresh && isSettled(fresh)) await handleClear(false, true);
+  /*
+  One run at a time. Two runs at once would push the same competition twice concurrently - the
+  route is safe to repeat but not built to race itself - and a result confirmed mid-run would
+  reach the competitions after it in the queue but not those before. So a run started while one
+  is going only flags `rerun`, and the run in progress goes round again from a fresh list when it
+  finishes. Ref, not state: the check has to be true the instant it is set, not after a render.
+  */
+  const running = useRef(false);
+  const rerun = useRef(false);
+
+  const exclusive = async (work: () => Promise<void>) => {
+    if (running.current) {
+      rerun.current = true;
+      return;
+    }
+    running.current = true;
+    try {
+      await work();
+      while (rerun.current) {
+        rerun.current = false;
+        await pushAll();
+      }
+    } finally {
+      running.current = false;
+    }
   };
+
+  const handlePush = (target: PushTarget) =>
+    exclusive(async () => {
+      setNotice(null);
+      await pushOne(target.competition_id);
+      const fresh = await load();
+      if (fresh && isSettled(fresh)) await handleClear(false, true);
+    });
+
+  /* Push all, from the button or from a confirmed result. */
+  const runPushAll = () => exclusive(pushAll);
 
   /*
   Push all - the same per-competition route, pressed for you, in order.
@@ -918,10 +975,11 @@ function PushResultsPanel({
   (it writes only where result IS NULL and processes only where processed IS NULL), so a bad row
   is left red with a Retry button and the remaining competitions still get their results.
   */
-  const handlePushAll = async () => {
-    // Snapshot before the first push: `load()` runs at the end, so `targets` is stable through
-    // the loop, but reading from a snapshot makes that a fact rather than a hope.
-    const queue = targets ? targets.filter(needsPush) : [];
+  const pushAll = async () => {
+    // A fresh list, not `targets`: a result confirmed a moment ago is not in the rendered one yet.
+    // Taken once before the first push, so the queue is fixed for the length of the run.
+    const list = await load();
+    const queue = list ? list.filter(needsPush) : [];
     if (queue.length === 0) return;
 
     setNotice(null);
@@ -1052,7 +1110,7 @@ function PushResultsPanel({
           {pending.length > 1 && (
             <button
               type="button"
-              onClick={handlePushAll}
+              onClick={runPushAll}
               disabled={pushingId !== null || bulk !== null || clearing}
               className={`${PUSH_BUTTON} w-auto ${PUSH_BUTTON_READY}`}
             >
