@@ -106,20 +106,29 @@ async function loadCompetitionRoundState(client, competitionId, stagedBlockId = 
   }
 
   const fixtureCheckResult = await client.query(
-    `SELECT COUNT(*) AS total, COUNT(result) AS with_results
-     FROM fixture f
-     JOIN round r ON f.round_id = r.id
-     WHERE r.competition_id = $1 AND r.round_number = $2`,
+    `SELECT COUNT(f.id) AS total, COUNT(f.result) AS with_results, fb.label AS block_label,
+            r.lock_time > NOW() AS not_locked
+     FROM round r
+     LEFT JOIN fixture f ON f.round_id = r.id
+     LEFT JOIN fixture_block fb ON fb.id = r.source_block_id
+     WHERE r.competition_id = $1 AND r.round_number = $2
+     GROUP BY fb.label, r.lock_time`,
     [competitionId, latestRound]
   );
 
-  const total = parseInt(fixtureCheckResult.rows[0].total);
-  const withResults = parseInt(fixtureCheckResult.rows[0].with_results);
+  const row = fixtureCheckResult.rows[0] || { total: 0, with_results: 0, block_label: null };
+  const total = parseInt(row.total);
+  const withResults = parseInt(row.with_results);
 
   // A round that exists but holds no fixtures is one waiting to be filled, not a new round.
   if (total === 0) return { needsNewRound: false, roundNumber: latestRound, roundState: 'blank_round', provisionalRoundId: null };
   if (withResults === total) return { needsNewRound: true, roundNumber: latestRound, roundState: 'round_complete', provisionalRoundId: null };
-  return { needsNewRound: null, roundNumber: latestRound, roundState: 'round_in_progress', provisionalRoundId: null };
+
+  // A round 1 that has not locked is a competition that has not started, not one mid-round. Same
+  // refusal, but "still being played" said the opposite of the truth to the admin reading why it
+  // did not get this batch (2026-12-06) - so carry when it does start.
+  const startsWith = latestRound === 1 && row.not_locked ? row.block_label : null;
+  return { needsNewRound: null, roundNumber: latestRound, roundState: 'round_in_progress', provisionalRoundId: null, startsWith };
 }
 
 /**
@@ -136,7 +145,8 @@ function evaluateCompetition(competition, roundState, stagedFixtures, now = new 
   }
 
   if (roundState.roundState === 'round_in_progress') {
-    return { ...base, eligible: false, reason: BLOCKED.ROUND_IN_PROGRESS };
+    const reason = roundState.startsWith ? `Starts ${roundState.startsWith}` : BLOCKED.ROUND_IN_PROGRESS;
+    return { ...base, eligible: false, reason };
   }
 
   if (!stagedFixtures || stagedFixtures.length === 0) {

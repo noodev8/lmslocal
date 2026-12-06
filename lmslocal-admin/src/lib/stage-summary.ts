@@ -24,10 +24,18 @@ export function describeStage(
     .filter((c) => c.outcome !== 'pushed')
     .map((c) => `${c.name} (${c.reason ?? 'not sent'})`);
 
+  const failed = competitions.some((c) => c.outcome === 'failed');
+
+  /*
+  Skips are listed only when something failed (2026-12-06). "Sent to 9 of 10. Not sent: ..." read
+  as a fault when the tenth was a competition booked to start later - and the list only grows as
+  competitions do. A skip is the rules working; each competition's reason is on the Fixtures
+  screen for anyone who wants it. A failure needs acting on, so then the whole list is given.
+  */
   return {
-    failed: competitions.some((c) => c.outcome === 'failed'),
+    failed,
     text:
-      `"${label}" is staged and sent to ${pushed} of ${competitions.length} competition${competitions.length === 1 ? '' : 's'}.` +
-      (notSent.length > 0 ? ` Not sent: ${notSent.join('; ')}.` : ''),
+      `"${label}" is staged and sent to ${pushed} competition${pushed === 1 ? '' : 's'}.` +
+      (failed ? ` Not sent: ${notSent.join('; ')}.` : ''),
   };
 }
