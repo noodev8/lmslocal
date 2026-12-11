@@ -51,9 +51,16 @@ The eligibility rules, all in findCandidates below:
   - a round has a lock time, in the future, and within REPORT_WINDOW_HOURS
   - that round has fixtures
   - the competition has at least one non-bot player
+  - at least one of them has still to pick (since 2026-12-11, below)
   - organiser has a real email
   - nothing already queued for this competition and round
   - not opted out, per services/emailPreference.js
+
+NOT SENT WHEN EVERYBODY HAS PICKED (2026-12-11, Andreas, both games). The pick list is the only
+half of this email with a deadline; with nobody to chase it is a round report arriving days after
+the round ended. The end of a round already has its email - Round Over - so a late copy of the
+report is not worth a send. The all-picked branches of the subject and template stay: they are
+still what a test send of a full competition shows.
 
 Group Game, for the same reason and at the same accepted cost as organiser_nudge: it is about one
 round of one competition and it carries a deadline. An organiser who switches Game off stops it.
@@ -371,6 +378,7 @@ async function findLmsCandidates(opts = {}) {
     ) last_round ON true
 
     WHERE t.player_count > 0
+      AND t.outstanding_count > 0
 
       -- The ORGANISER's own address. Excludes guests and bots on purpose: neither can receive
       -- email, and neither can create a competition anyway.
@@ -496,6 +504,7 @@ const MATCHDAY_SQL = `
     ) last_round ON true
 
     WHERE t.player_count > 0
+      AND t.outstanding_count > 0
       AND u.email IS NOT NULL
       AND u.email != ''
       AND u.email NOT LIKE '%@lms-guest.com'
