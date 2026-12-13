@@ -1641,6 +1641,49 @@ ${footer.text}
 };
 
 /**
+ * The "cannot pick this round" section of both LMS organiser emails (2026-12-13).
+ *
+ * On a short round - a cup weekend - a player whose unused teams are all sitting it out has
+ * nothing to pick, and it is a missed pick (docs/allowed-teams.md §6). They are not in the
+ * still-to-pick lists, so without this they would simply vanish from the email and the organiser
+ * would wonder where they went. Last, and quiet: it is information, not a job.
+ *
+ * Template data queued before this existed has no cannot_pick, which renders as nothing.
+ *
+ * @param {{count: number, shown: string[], others: number}|undefined} section
+ * @returns {{html: string, text: string}}
+ */
+const cannotPickSection = (section) => {
+  if (!section || !section.count) return { html: '', text: '' };
+
+  const names = section.others > 0
+    ? `${section.shown.join(', ')} and ${section.others} ${section.others === 1 ? 'other' : 'others'}`
+    : section.shown.join(', ');
+  const heading = `${section.count} ${section.count === 1 ? 'player' : 'players'} cannot pick this round`;
+  const note = 'None of the teams they have left are playing, so it counts as a missed pick. Nothing to chase.';
+
+  return {
+    html: `
+            <div style="margin: 0 0 28px 0; padding: 20px; border: 1px solid #e2e8f0; border-radius: 6px;">
+              <p style="color: #0f172a; font-size: 16px; font-weight: 600; margin: 0 0 8px 0;">
+                ${heading}
+              </p>
+              <p style="color: #334155; font-size: 15px; margin: 0 0 8px 0; line-height: 1.5;">
+                ${names}
+              </p>
+              <p style="color: #64748b; font-size: 14px; margin: 0; line-height: 1.5;">
+                ${note}
+              </p>
+            </div>`,
+    text: `
+${heading}:
+${names}
+${note}
+`
+  };
+};
+
+/**
  * Build the organiser nudge without sending it.
  *
  * Outline row: Organiser | Game | Organiser nudge. A round locks within three hours and too many
@@ -1681,11 +1724,13 @@ const buildOrganiserNudgeEmail = (email, templateData) => {
     outstanding_count,
     guests,
     players,
+    cannot_pick,
     email_tracking_id,
     unsubscribe
   } = templateData;
 
   const footer = buildEmailFooter(unsubscribe?.url || null);
+  const cannotPick = cannotPickSection(cannot_pick);
 
   const base = process.env.PLAYER_FRONTEND_URL;
   // The round screen, which is where admin-set-pick is driven from - so the guest section's
@@ -1740,11 +1785,12 @@ const buildOrganiserNudgeEmail = (email, templateData) => {
 
             <p style="color: #334155; font-size: 16px; margin: 0 0 24px 0; line-height: 1.5;">
               <strong>${competition_name}</strong> locks at ${formatUkDateTime(lock_time)}, and
-              ${outstanding_count} of your ${player_count} players still have no pick.
+              ${outstanding_count} of your ${player_count} players still have to pick.
             </p>
 
             ${guestHtml}
             ${playerHtml}
+            ${cannotPick.html}
 
             <div style="margin: 0 0 24px 0;">
               <a href="${roundUrl}"
@@ -1782,8 +1828,8 @@ ${organiserNudgeSubjectFor(outstanding_count, lock_time, competition_name)}
 Hi ${firstName(user_display_name)},
 
 ${competition_name} locks at ${formatUkDateTime(lock_time)}, and ${outstanding_count} of
-your ${player_count} players still have no pick.
-${guestText}${playerText}
+your ${player_count} players still have to pick.
+${guestText}${playerText}${cannotPick.text}
 Open the round:
 ${roundUrl}
 
@@ -1868,12 +1914,14 @@ const buildOrganiserRoundEmail = (email, templateData) => {
     outstanding_count,
     guests,
     players,
+    cannot_pick,
     last_round,
     email_tracking_id,
     unsubscribe
   } = templateData;
 
   const footer = buildEmailFooter(unsubscribe?.url || null);
+  const cannotPick = cannotPickSection(cannot_pick);
 
   const base = process.env.PLAYER_FRONTEND_URL;
   // The round screen, which is where admin-set-pick is driven from - so the guest section's button
@@ -1946,14 +1994,19 @@ const buildOrganiserRoundEmail = (email, templateData) => {
               </p>
             </div>`;
 
+  // "All 20 are in" is not true when some of the 20 cannot pick, so that case says who can.
+  const allPickedLine = cannotPick.html
+    ? `Everyone who can pick is in for round ${round_number} — nothing to chase.`
+    : `All ${player_count} ${player_count === 1 ? 'player is' : 'players are'} in for round ${round_number} — nothing to chase.`;
+
   const allPickedHtml = `
             <div style="margin: 0 0 28px 0; padding: 20px; background-color: #ecfdf5; border-radius: 6px;">
               <p style="color: #0f172a; font-size: 16px; font-weight: 600; margin: 0;">
-                All ${player_count} ${player_count === 1 ? 'player is' : 'players are'} in for round ${round_number} — nothing to chase.
+                ${allPickedLine}
               </p>
             </div>`;
 
-  const pickHtml = outstanding_count === 0 ? allPickedHtml : `${guestHtml}${playerHtml}`;
+  const pickHtml = (outstanding_count === 0 ? allPickedHtml : `${guestHtml}${playerHtml}`) + cannotPick.html;
 
   // No button when there is nothing to do. The link is the way to enter guest picks and see the
   // live list; with everybody in, it would be an instruction to go and look at a finished job.
@@ -2028,9 +2081,9 @@ ${nameLine(players)}
 
   const pickText = outstanding_count === 0
     ? `
-All ${player_count} ${player_count === 1 ? 'player is' : 'players are'} in for round ${round_number} - nothing to chase.
-`
-    : `${guestText}${playerText}
+${allPickedLine.replace(' — ', ' - ')}
+${cannotPick.text}`
+    : `${guestText}${playerText}${cannotPick.text}
 Open the round:
 ${roundUrl}
 

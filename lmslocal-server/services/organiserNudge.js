@@ -43,6 +43,15 @@ Everything above is LMS's half (findLmsCandidates), unchanged.
 ONE EMAIL PER COMPETITION PER ROUND, not per organiser. Somebody running two competitions that
 both stall gets two, because they are two different WhatsApp groups and two different lists of
 names. Andreas's call, 2026-08-28.
+
+CANNOT PICK (2026-12-13, Andreas). On a short round - a cup weekend with only part of the league
+playing - a player whose unused teams are all sitting it out has nothing to pick, and the round is
+a missed pick whatever anybody does (docs/allowed-teams.md §6). Chasing them is pointless, and so
+is entering a guest's pick. They are left out of the outstanding counts, the two gates and the
+subject, and listed in a section of their own that says they cannot pick this round, so the
+organiser knows why they are missing rather than wondering. A short round therefore makes this
+email LESS likely to send, never more: under-sending is the preference. Same rule in
+services/organiserRound.js; the condition is hasPickableTeamSql in services/allowedTeams.js.
 =======================================================================================================================================
 */
 
@@ -51,6 +60,7 @@ const { notOptedOutSql, groupFor, getOrCreateToken, unsubscribeLinks } = require
 const { formatUk, formatUkShort } = require('./dateFormat');
 const { notArchivedSql } = require('./competitionEngagement');
 const { isLmsSql, isMatchdaySql } = require('./gameType');
+const { hasPickableTeamSql } = require('./allowedTeams');
 
 const EMAIL_TYPE = 'organiser_nudge';
 
@@ -250,7 +260,9 @@ async function findLmsCandidates(opts = {}) {
           au.email IS NULL
           OR (au.email LIKE '%@lms-guest.com' AND au.email NOT LIKE $2)
         )                          AS is_guest,
-        (p.id IS NULL)             AS no_pick
+        -- Still to pick: no pick AND a team they could pick. See CANNOT PICK in the header.
+        (p.id IS NULL AND pk.can_pick)     AS no_pick,
+        (p.id IS NULL AND NOT pk.can_pick) AS cannot_pick
 
       FROM competition c
       INNER JOIN round r
@@ -263,6 +275,10 @@ async function findLmsCandidates(opts = {}) {
       LEFT JOIN pick p
         ON p.user_id = cu.user_id
         AND p.round_id = r.id
+      -- Evaluated once per member, then read twice above.
+      CROSS JOIN LATERAL (
+        SELECT ${hasPickableTeamSql({ competition: 'c', userId: 'cu.user_id', membership: 'cu', roundId: 'r.id' })} AS can_pick
+      ) pk
 
       WHERE UPPER(c.status) != 'COMPLETE'
         -- Archived competitions get no email at all. See notArchivedSql.
@@ -294,7 +310,12 @@ async function findLmsCandidates(opts = {}) {
         ARRAY_AGG(display_name ORDER BY display_name)
           FILTER (WHERE is_guest AND no_pick)                           AS guest_names,
         ARRAY_AGG(display_name ORDER BY display_name)
-          FILTER (WHERE NOT is_bot AND NOT is_guest AND no_pick)        AS player_names
+          FILTER (WHERE NOT is_bot AND NOT is_guest AND no_pick)        AS player_names,
+
+        -- Guests included: the organiser cannot enter a pick for them either.
+        COUNT(*) FILTER (WHERE NOT is_bot AND cannot_pick)              AS cannot_pick_count,
+        ARRAY_AGG(display_name ORDER BY display_name)
+          FILTER (WHERE NOT is_bot AND cannot_pick)                     AS cannot_pick_names
 
       FROM member
       GROUP BY competition_id, round_id
@@ -314,7 +335,9 @@ async function findLmsCandidates(opts = {}) {
       t.guest_outstanding_count,
       t.player_outstanding_count,
       t.guest_names,
-      t.player_names
+      t.player_names,
+      t.cannot_pick_count,
+      t.cannot_pick_names
 
     FROM tally t
     INNER JOIN competition c ON c.id = t.competition_id
@@ -540,7 +563,9 @@ async function lmsTemplateData(candidate) {
     guest_outstanding_count,
     player_outstanding_count,
     guest_names,
-    player_names
+    player_names,
+    cannot_pick_count,
+    cannot_pick_names
   } = candidate;
 
   /*
@@ -587,6 +612,10 @@ async function lmsTemplateData(candidate) {
     players: {
       count: Number(player_outstanding_count),
       ...capNames(player_names)
+    },
+    cannot_pick: {
+      count: Number(cannot_pick_count || 0),
+      ...capNames(cannot_pick_names)
     }
   };
 }

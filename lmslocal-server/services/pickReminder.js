@@ -21,6 +21,12 @@ The eligibility rules, one query per game (LMS_ITEMS_SQL, MATCHDAY_ITEMS_SQL):
   - player is still active in the competition
   - player has a real email (guest accounts use @lms-guest.com and are excluded)
   - LMS: player has not picked this round. Matchday: player has made NO prediction this round
+  - LMS: player has a team they COULD pick this round (added 2026-12-13). On a short round - a cup
+    weekend with only part of the league playing - a player whose unused teams are all sitting it
+    out has nothing to pick; the round is a missed pick whatever they do (docs/allowed-teams.md
+    §6). A reminder would tell them to do something they cannot, so they are left out. Andreas's
+    call, in line with preferring under-sending. A player who has used every team IS chased: their
+    list resets when they open the pick screen.
   - nothing is already queued for this player, competition and round
   - not opted out, per services/emailPreference.js
 
@@ -44,6 +50,7 @@ const { notArchivedSql } = require('./competitionEngagement');
 const { isLmsSql, isMatchdaySql } = require('./gameType');
 const { getMatchdayTable } = require('./matchdayTable');
 const { groupByPerson, queueBundle, lmsFirst } = require('./emailBundle');
+const { hasPickableTeamSql } = require('./allowedTeams');
 
 /**
  * The subject, in one place.
@@ -214,6 +221,10 @@ const LMS_ITEMS_SQL = `
       AND EXISTS (
         SELECT 1 FROM fixture f WHERE f.round_id = r.id
       )
+      -- Something to pick. On a short round (a cup weekend) a player whose unused teams are all
+      -- sitting it out cannot pick, and "pick by Saturday" would be an instruction they cannot
+      -- follow. See hasPickableTeamSql and docs/allowed-teams.md §6.
+      AND ${hasPickableTeamSql({ competition: 'c', userId: 'u.id', membership: 'cu', roundId: 'r.id' })}
       -- Already queued for this exact round. Covers sent rows too, so a reminder is not
       -- repeated by pressing the button twice.
       AND NOT EXISTS (

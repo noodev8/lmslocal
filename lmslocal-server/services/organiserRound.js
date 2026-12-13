@@ -62,6 +62,12 @@ the round ended. The end of a round already has its email - Round Over - so a la
 report is not worth a send. The all-picked branches of the subject and template stay: they are
 still what a test send of a full competition shows.
 
+CANNOT PICK (2026-12-13, Andreas, LMS). A player with no unused team in a short round (a cup
+weekend) has nothing to pick - a missed pick whatever happens, docs/allowed-teams.md §6. They are
+not "still to pick": they are out of the outstanding counts, the gate above and the subject, and
+listed on a line of their own saying they cannot pick this round. So a round where everybody else
+has picked sends nothing, as the all-picked rule intends. Same rule as services/organiserNudge.js.
+
 Group Game, for the same reason and at the same accepted cost as organiser_nudge: it is about one
 round of one competition and it carries a deadline. An organiser who switches Game off stops it.
 
@@ -89,6 +95,7 @@ const { BOT_EMAIL_LIKE } = require('./botPool');
 const { notArchivedSql } = require('./competitionEngagement');
 const { isLmsSql, isMatchdaySql } = require('./gameType');
 const { getRecentMatchdayTable } = require('./matchdayTable');
+const { hasPickableTeamSql } = require('./allowedTeams');
 
 const EMAIL_TYPE = 'organiser_round';
 
@@ -238,9 +245,13 @@ async function findLmsCandidates(opts = {}) {
           au.email IS NULL
           OR (au.email LIKE '%@lms-guest.com' AND au.email NOT LIKE $4)
         )                          AS is_guest,
-        (p.id IS NULL)             AS no_pick
+        -- Still to pick: no pick AND a team they could pick. See CANNOT PICK in the header.
+        (p.id IS NULL AND pk.can_pick)     AS no_pick,
+        (p.id IS NULL AND NOT pk.can_pick) AS cannot_pick
 
       FROM open_round o
+      INNER JOIN competition mc
+        ON mc.id = o.competition_id
       INNER JOIN competition_user cu
         ON cu.competition_id = o.competition_id
         AND cu.status = 'active'
@@ -249,6 +260,10 @@ async function findLmsCandidates(opts = {}) {
       LEFT JOIN pick p
         ON p.user_id = cu.user_id
         AND p.round_id = o.round_id
+      -- Evaluated once per member, then read twice above.
+      CROSS JOIN LATERAL (
+        SELECT ${hasPickableTeamSql({ competition: 'mc', userId: 'cu.user_id', membership: 'cu', roundId: 'o.round_id' })} AS can_pick
+      ) pk
     ),
 
     tally AS (
@@ -268,7 +283,12 @@ async function findLmsCandidates(opts = {}) {
         ARRAY_AGG(display_name ORDER BY display_name)
           FILTER (WHERE is_guest AND no_pick)                           AS guest_names,
         ARRAY_AGG(display_name ORDER BY display_name)
-          FILTER (WHERE NOT is_bot AND NOT is_guest AND no_pick)        AS player_names
+          FILTER (WHERE NOT is_bot AND NOT is_guest AND no_pick)        AS player_names,
+
+        -- Guests included: the organiser cannot enter a pick for them either.
+        COUNT(*) FILTER (WHERE NOT is_bot AND cannot_pick)              AS cannot_pick_count,
+        ARRAY_AGG(display_name ORDER BY display_name)
+          FILTER (WHERE NOT is_bot AND cannot_pick)                     AS cannot_pick_names
 
       FROM member
       GROUP BY competition_id, round_id
@@ -289,6 +309,8 @@ async function findLmsCandidates(opts = {}) {
       t.player_outstanding_count,
       t.guest_names,
       t.player_names,
+      t.cannot_pick_count,
+      t.cannot_pick_names,
 
       -- Null throughout when the preceding round is missing or not fully settled: no summary.
       last_round.round_number  AS last_round_number,
@@ -660,6 +682,8 @@ async function lmsTemplateData(candidate) {
     player_outstanding_count,
     guest_names,
     player_names,
+    cannot_pick_count,
+    cannot_pick_names,
     last_round_number,
     survivors_sample,
     out_count,
@@ -709,6 +733,10 @@ async function lmsTemplateData(candidate) {
     players: {
       count: Number(player_outstanding_count),
       ...capNames(player_names)
+    },
+    cannot_pick: {
+      count: Number(cannot_pick_count || 0),
+      ...capNames(cannot_pick_names)
     },
 
     /*

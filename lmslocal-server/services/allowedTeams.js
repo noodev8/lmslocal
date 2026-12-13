@@ -139,7 +139,70 @@ async function getAllowedTeams({ competitionId, userId, teamListId, noTeamTwice,
 
 
 
+/**
+ * SQL condition: this player has a team they could pick in this round.
+ *
+ * For set-based queries that cannot call getAllowedTeams() once per player - the pick reminder,
+ * which must not chase a player who has nothing to pick, and the two organiser emails
+ * (organiserNudge, organiserRound), which list that player as unable to pick rather than as
+ * someone to chase (2026-12-13). It is the derivation above
+ * composed with get-allowed-teams' fixture filter, and has to stay in step with both. Kept in
+ * this file so the rule still has one home.
+ *
+ * True when any of:
+ *   - the competition does not enforce no-team-twice (a null flag behaves as true, as above)
+ *   - an unused team since the reset boundary has a fixture in the round
+ *   - the player has used EVERY team: the list resets on their next read (getAllowedTeams), so
+ *     everything comes back and they can pick
+ *
+ * False only for the short-round case: unused teams remain, none of them are in the round. That
+ * player's round is a missed pick whatever they do - docs/allowed-teams.md §6.
+ *
+ * Columns are interpolated, never values: callers pass their own table aliases.
+ *
+ * @param {object} cols
+ * @param {string} cols.competition - competition alias, e.g. 'c' (reads id, team_list_id, no_team_twice)
+ * @param {string} cols.userId      - user id column, e.g. 'u.id'
+ * @param {string} cols.membership  - competition_user alias, e.g. 'cu' (reads teams_reset_round)
+ * @param {string} cols.roundId     - round id column, e.g. 'r.id'
+ * @returns {string} a parenthesised boolean SQL expression
+ */
+function hasPickableTeamSql({ competition, userId, membership, roundId }) {
+  const unused = (teamAlias) => `
+        NOT EXISTS (
+          SELECT 1 FROM pick used
+          WHERE used.competition_id = ${competition}.id
+            AND used.user_id        = ${userId}
+            AND used.round_number   > ${membership}.teams_reset_round
+            AND used.team           = ${teamAlias}.short_name
+        )`;
+
+  // IS FALSE, not = false: a null flag must give a plain boolean, never NULL, or a caller
+  // splitting players into "can" and "cannot" would drop them from both.
+  return `(
+      ${competition}.no_team_twice IS FALSE
+      OR EXISTS (
+        SELECT 1
+        FROM team pt
+        INNER JOIN fixture pf
+          ON pf.round_id = ${roundId}
+          AND pt.short_name IN (pf.home_team_short, pf.away_team_short)
+        WHERE pt.team_list_id = ${competition}.team_list_id
+          AND pt.is_active = true
+          AND ${unused('pt')}
+      )
+      OR NOT EXISTS (
+        SELECT 1
+        FROM team et
+        WHERE et.team_list_id = ${competition}.team_list_id
+          AND et.is_active = true
+          AND ${unused('et')}
+      )
+    )`;
+}
+
 module.exports = {
   deriveAllowedTeams,
   getAllowedTeams,
+  hasPickableTeamSql,
 };
