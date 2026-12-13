@@ -273,6 +273,11 @@ class _PickPageState extends State<PickPage> {
           _buildRoundHeader(),
           const SizedBox(height: 24),
 
+          if (_hasNothingToPick) ...[
+            _buildNothingToPickNote(),
+            const SizedBox(height: 16),
+          ],
+
           // Fixtures list
           _buildFixturesList(),
           const SizedBox(height: 16),
@@ -489,6 +494,57 @@ class _PickPageState extends State<PickPage> {
           // picked is stamped the same way before and after the lock.
           if (isCurrentPick)
             const Positioned(top: -4, left: -4, child: PickTag()),
+        ],
+      ),
+    );
+  }
+
+  /// A short round — a cup weekend with only part of the league playing — can
+  /// leave a player with no unused team in it. The round still counts and it is
+  /// a missed pick (docs/allowed-teams.md §6). Without a word on screen every
+  /// card is simply grey and the app looks broken.
+  ///
+  /// An empty list can be trusted here: a failed load lands in `_error`, and
+  /// get-allowed-teams resets a player who has used every team before it
+  /// answers, so empty can only mean none of their teams are in this round.
+  bool get _hasNothingToPick =>
+      _allowedTeamShorts.isEmpty &&
+      _currentPick == null &&
+      _fixtures.isNotEmpty &&
+      !widget.round.isLocked &&
+      !_roundLockedOverride;
+
+  Widget _buildNothingToPickNote() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: GameTheme.cardBackground,
+        border: Border.all(color: GameTheme.border),
+        borderRadius: BorderRadius.zero,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'None of the teams you have left are playing this round.',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: GameTheme.textPrimary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'There is nothing to pick, so it counts as a missed pick: you lose a '
+            'life, or you are out if you have none left. Your teams only all come '
+            'back once you have used every one.',
+            style: TextStyle(
+              fontSize: 14,
+              color: GameTheme.textSecondary,
+              height: 1.5,
+            ),
+          ),
         ],
       ),
     );

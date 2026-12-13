@@ -77,6 +77,10 @@ const PRACTICE = [
     body: 'The single most common complaint is a player who did not know picks had closed. Tell them the deadline in the same place you tell them everything else.'
   },
   {
+    title: 'Warn them about short rounds',
+    body: 'On a cup weekend only part of the league may play. The round still counts, and a player whose remaining teams are all sitting it out goes down as a missed pick. A line in the group chat the week before saves an argument afterwards.'
+  },
+  {
     title: 'Be consistent, not lenient',
     body: 'You will get asked to make exceptions. Whichever way you go matters less than going the same way every time, and being seen to.'
   },

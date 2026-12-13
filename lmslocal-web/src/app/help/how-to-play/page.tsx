@@ -71,6 +71,22 @@ const QUESTIONS: { id: string; q: string; a: string[] }[] = [
     ]
   },
   {
+    /*
+      A short round (2026-12-13). On a cup weekend only part of the league may play, and the round
+      still counts. Nothing is special-cased: the pick screen offers the player's unused teams that
+      are in the round, and a player with none of them left in it has nothing to pick - a missed
+      pick. Their list is not reset early, because they have not used every team.
+      docs/allowed-teams.md §6 has the rule.
+    */
+    id: 'not-every-team',
+    q: 'What if not every team plays in a round?',
+    a: [
+      'The round still counts. Some weekends only part of the league plays — a cup weekend, usually — and the round goes ahead with the matches that are on. You pick from the teams in it that you have not already used.',
+      'If every team you have left is sitting that weekend out, there is nothing for you to pick and it counts as a missed pick: you lose a life, or you are out if you had none left. Your unused teams are not handed back early to get you out of it — they only all come back once you have used every one.',
+      'That makes it part of the game rather than bad luck. Choose your teams wisely: keep an eye on the cup weekends coming up, and do not end up relying on a handful of teams that may not be playing when you need them.'
+    ]
+  },
+  {
     id: 'deadline',
     q: 'When do picks lock?',
     a: [
@@ -163,6 +179,7 @@ const STRATEGY = [
       'Do not spend a Manchester City or an Arsenal on an easy early round',
       'Save the strongest sides for the weeks where nothing looks safe',
       'Look at the fixtures a few rounds ahead before committing to one now',
+      'Mind the cup weekends — a team you are saving is no use if it is not playing',
       'Watch which teams the rest of the field is burning through'
     ]
   },

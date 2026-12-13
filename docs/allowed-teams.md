@@ -344,6 +344,20 @@ Decide these here, not in a route.
   `pick_remote_data_source.dart:54` and the web pick screen untouched by the whole migration.
   Revisit only if a competition actually reaches round 21 and players ask.
 
+- **A short round counts, and is not a reset.** *Decided 2026-12-13.* Some gameweeks carry only
+  part of the league — an FA Cup weekend is the usual cause. The round runs as normal. A player
+  picks from their allowed teams *that are in the round* (the fixture filter in
+  `get-allowed-teams`); if none of theirs are, they have nothing to pick, and at the lock that is
+  an ordinary missed pick — a life, or out. Their list is **not** reset to get them out of it:
+  only exhausting rule 1 resets, and they have not (the route header explains why the two rules
+  must stay apart). This is presented to players as strategy, not misfortune — *choose your teams
+  wisely* — on `/help/how-to-play#not-every-team`, the FAQ, and the getting-started pages. The
+  pick screens (web and app) say it in words when a player's list comes back empty, rather than
+  showing every team grey. Email follows the same rule through one condition,
+  `hasPickableTeamSql` in `services/allowedTeams.js`: the pick reminder leaves such a player out,
+  and the two organiser emails (nudge, round report) list them as *cannot pick this round*
+  instead of as someone to chase, and leave them out of every count and threshold.
+
 - **There are no late joiners.** *Decided: not a case.* Players never join mid-competition, and the
   public path enforces it. Per-player granularity still stands on missed picks alone — see §1.
 

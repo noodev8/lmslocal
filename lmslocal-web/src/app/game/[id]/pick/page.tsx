@@ -53,6 +53,9 @@ export default function PickPage() {
   // somewhere else on the screen.
   const [submittingTeam, setSubmittingTeam] = useState<string | null>(null);
   const [allowedTeams, setAllowedTeams] = useState<string[]>([]);
+  // Whether the list came back, so an empty one can be trusted to mean "nothing to pick" rather
+  // than a request that failed - see the short-round notice below.
+  const [allowedTeamsLoaded, setAllowedTeamsLoaded] = useState(false);
   const [currentPick, setCurrentPick] = useState<string | null>(null);
   const [isRoundLocked, setIsRoundLocked] = useState<boolean>(false);
   const [pickDataLoaded, setPickDataLoaded] = useState<boolean>(false);
@@ -197,6 +200,7 @@ export default function PickPage() {
       if (response.data.return_code === 'SUCCESS') {
         const teamShorts = (response.data.allowed_teams || []).map((team: { short_name: string }) => team.short_name);
         setAllowedTeams(teamShorts);
+        setAllowedTeamsLoaded(true);
       } else {
         console.error('API returned error:', response.data.return_code, (response.data as { message?: string }).message);
       }
@@ -345,6 +349,27 @@ export default function PickPage() {
             </div>
           )}
         </div>
+
+        {/* A short round - a cup weekend with only part of the league playing - can leave a
+            player with no unused team in it. The round still counts and it is a missed pick
+            (docs/allowed-teams.md §6). Without this every tile is simply grey and the player is
+            left wondering whether the screen is broken. get-allowed-teams resets a player who has
+            used every team before answering, so an empty list here can only mean this. */}
+        {!isRoundLocked && allowedTeamsLoaded && allowedTeams.length === 0 && !currentPick && fixtures.length > 0 && (
+          <div className="mb-5 border-l-2 border-ink/40 bg-stock-lit px-4 py-3 text-[16px] leading-relaxed text-ink">
+            <p>
+              <strong className="font-semibold">None of the teams you have left are playing this round.</strong>{' '}
+              There is nothing to pick, so it counts as a missed pick: you lose a life, or you are
+              out if you have none left.
+            </p>
+            <Link
+              href="/help/how-to-play#not-every-team"
+              className="mt-2 inline-block underline decoration-dotted underline-offset-4 hover:text-overprint"
+            >
+              Why this happens
+            </Link>
+          </div>
+        )}
 
         {/* Fixture List */}
         <div className={`${PANEL} divide-y divide-ink/30`}>

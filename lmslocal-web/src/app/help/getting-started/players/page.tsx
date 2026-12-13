@@ -47,6 +47,10 @@ const SCENARIOS = [
     a: 'If it is called off after picks lock, the match is void and you go through, whichever team you picked. That team still counts as used. If it is called off before the lock, you can change your pick until the deadline if you would rather keep that team.'
   },
   {
+    q: 'None of your teams are playing this round',
+    a: 'It can happen on a cup weekend, when only part of the league plays. The round still counts, and if every team you have left is sitting it out there is nothing to pick, so it counts as a missed pick. Your unused teams do not come back early. Choose your teams wisely: look at the weekends ahead before you spend a side you may need.'
+  },
+  {
     q: 'You are down to your last life',
     a: 'Play it safe. This is the week to spend one of the strong teams you have been saving, not the week to be clever.'
   },

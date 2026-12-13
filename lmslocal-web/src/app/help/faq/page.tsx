@@ -56,11 +56,12 @@ const SECTIONS: Section[] = [
     id: 'playing',
     title: 'Last Man Standing · playing',
     pointer: {
-      text: 'The rules questions — draws, extra time, using a team twice, missed picks, postponed matches, everyone going out at once — are answered on the rules page.',
+      text: 'The rules questions — draws, extra time, using a team twice, rounds where not every team plays, missed picks, postponed matches, everyone going out at once — are answered on the rules page.',
       links: [
         { href: '/help/how-to-play#draw', label: 'Does a draw count?' },
         { href: '/help/how-to-play#postponed', label: 'Postponed match?' },
         { href: '/help/how-to-play#same-team', label: 'Same team twice?' },
+        { href: '/help/how-to-play#not-every-team', label: 'Not every team playing?' },
         { href: '/help/how-to-play#deadline', label: 'When do picks lock?' },
         { href: '/help/how-to-play#everyone-out', label: 'Everyone out?' },
         { href: '/help/how-to-play', label: 'All the rules' }
@@ -191,6 +192,21 @@ const SECTIONS: Section[] = [
           },
           {
             p: 'If it is called off before picks lock, it is worth telling your players: anyone who picked it can still change their pick, and anyone who leaves it goes through on the void. A match that kicks off late but is still played is an ordinary result.'
+          }
+        ]
+      },
+      {
+        /* The organiser's side of /help/how-to-play#not-every-team, which answers it for players. */
+        q: 'What happens on a cup weekend, when not every team plays?',
+        a: [
+          {
+            p: 'The round goes ahead with the matches that are on, and it counts like any other. If we supply your matches, an FA Cup weekend can mean only part of the league is in the round. If you put your own in, add the ones being played.'
+          },
+          {
+            p: 'Each player picks from the teams in the round that they have not already used. A player whose remaining teams are all sitting it out has nothing to pick, and it counts as a missed pick — a life, or out if they have none left. Their unused teams are not handed back early to save them.'
+          },
+          {
+            p: 'It is worth telling your players when a short round is coming. It is part of the strategy rather than a quirk: the player who saves every strong side for later can find those sides are not playing when the time comes, so choosing teams wisely means looking at the weekends ahead as well as this one.'
           }
         ]
       },
