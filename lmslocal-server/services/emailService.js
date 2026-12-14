@@ -5288,6 +5288,10 @@ const sendContactMessage = async (message) => {
 };
 
 module.exports = {
+  // Exported for one-off sends run as scripts (e.g. inviting past players to a new competition),
+  // so they still pass the opt-out check and go through the one exit. App code keeps using the
+  // catalog pipeline.
+  deliver,
   sendVerificationEmail,
   sendPasswordResetEmail,
   sendPaymentConfirmationEmail,
