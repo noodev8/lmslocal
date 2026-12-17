@@ -148,7 +148,7 @@ const OUTLINE: OutlineEmail[] = [
     note: 'Round settled + next fixtures in',
     focus: true,
     blurb:
-      'The one email every player gets every week. Their own result first, then who is still in, then what happens next. Not ready when the round ends — ready when the round ends AND the next round’s fixtures are in, or the competition has finished, so it is never a dead end. Covers Matchday too (points and the table), one email per person across every competition (docs/matchday.md §9.1). Anyone with the app also gets a push with the email — its subject and their own result, only if the email is sent.',
+      'The one email every player gets every week. Their own result first, then who is still in, then what happens next. Not ready when the round ends — ready when the round ends AND the next round’s fixtures are in, so it is never a dead end (a finished competition gets Game Complete instead). Sendable for 2 days from then, and never once the next round locks — after that the pick reminder takes over. Covers Matchday too (points and the table), one email per person across every competition (docs/matchday.md §9.1). Anyone with the app also gets a push with the email — its subject and their own result, only if the email is sent.',
   },
   {
     key: 'pick_reminder',
