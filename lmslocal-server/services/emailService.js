@@ -602,7 +602,7 @@ const sendPaymentConfirmationEmail = async (email, displayName, planName, amount
               </p>
 
               <p style="color: #6b7280; font-size: 12px; margin-top: 20px;">
-                Questions? Contact us at lmslocal@noodev8.com (please don't reply to this email)
+                Questions? Contact us at lmslocal8@gmail.com (please don't reply to this email)
               </p>
             </div>
 
@@ -631,7 +631,7 @@ const sendPaymentConfirmationEmail = async (email, displayName, planName, amount
 
       Your plan upgrade is now active!
 
-      Questions? Contact us at lmslocal@noodev8.com (please don't reply to this email)
+      Questions? Contact us at lmslocal8@gmail.com (please don't reply to this email)
 
       ---
       LMS Local - Football competitions
