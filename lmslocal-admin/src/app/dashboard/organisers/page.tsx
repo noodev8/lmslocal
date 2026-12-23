@@ -34,7 +34,6 @@ import {
   CheckIcon,
   EnvelopeIcon,
   TrophyIcon,
-  CheckBadgeIcon,
 } from '@heroicons/react/24/outline';
 import AdminHeader from '@/components/AdminHeader';
 import { adminApi, getToken, AdminOrganiser, AdminPayment, apiBaseUrl } from '@/lib/api';
@@ -505,14 +504,7 @@ function OrganisersList() {
                 {filtered.map((o) => (
                   <tr key={o.id} className="transition hover:bg-slate-50">
                     <td className="max-w-[20rem] px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-medium text-slate-900">{o.name || 'Unnamed'}</span>
-                        {o.email_verified && (
-                          <span className="shrink-0" title="Email verified">
-                            <CheckBadgeIcon className="h-4 w-4 text-emerald-500" />
-                          </span>
-                        )}
-                      </div>
+                      <div className="truncate font-medium text-slate-900">{o.name || 'Unnamed'}</div>
                       <div className="flex items-center gap-1">
                         <span className="truncate text-xs text-slate-500" title={o.email || undefined}>
                           {o.email || 'No email on account'}
