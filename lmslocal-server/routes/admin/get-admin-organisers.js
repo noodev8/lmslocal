@@ -43,6 +43,18 @@ Success Response (ALWAYS HTTP 200):
       "last_player_activity": "2026-08-01T..."      // string or null, most recent pick across their competitions
     }
   ],
+  "recent_payments": [                              // newest first, at most 10
+    {
+      "id": 15,                                     // integer, credit_purchases.id
+      "user_id": 1003,                              // integer, who paid
+      "name": "Paul Lavelle",                       // string or null
+      "email": "landlord@pub.com",                  // string or null
+      "amount": 40,                                 // number, pounds paid
+      "credits": 120,                               // integer, credits bought
+      "is_first": false,                            // boolean, their first ever payment (a new payer)
+      "paid_at": "2026-08-15T15:01:07.000Z"         // string, ISO datetime
+    }
+  ],
   "generated_at": "2026-08-03T14:00:00.000Z"
 }
 
@@ -97,6 +109,8 @@ Data Notes:
   is returned separately as "credit" - a paying organiser sitting at zero is worth spotting.
 
   Twelve months rather than lifetime, and cs_test_ sessions excluded. See the query.
+- "recent_payments" is NOT limited to the organisers listed: somebody who paid and has nothing live
+  is still a payer worth seeing. Real money only, the same test-session exclusion as spend_12m.
 - "credits_available" is the headroom question: how many more players could this organiser take on
   right now. Free places left plus credit bought, because from their side a place is a place. It
   is deliberately NOT the same as "credit", which is only the bought half and reads as zero for
@@ -281,6 +295,21 @@ router.get('/', verifyAdminToken, async (req, res) => {
 
     const result = await query(organisersQuery, [countedIds, liveIds]);
 
+    // is_first is ranked over every real payment before the LIMIT, so a repeat buyer whose first
+    // purchase has dropped off the list is not mistaken for a new one.
+    const paymentsResult = await query(`
+      SELECT p.id, p.user_id, u.display_name AS name, u.email,
+             p.paid_amount, p.credits_purchased, p.created_at, p.nth = 1 AS is_first
+        FROM (SELECT cp.*,
+                     ROW_NUMBER() OVER (PARTITION BY cp.user_id ORDER BY cp.created_at, cp.id) AS nth
+                FROM credit_purchases cp
+               WHERE cp.paid_amount > 0
+                 AND COALESCE(cp.stripe_subscription_id, '') NOT LIKE 'cs_test%') p
+        LEFT JOIN app_user u ON u.id = p.user_id
+       ORDER BY p.created_at DESC, p.id DESC
+       LIMIT 10
+    `);
+
     // COUNT() arrives as a string from node-postgres (bigint), NUMERIC likewise
     const n = (value) => parseInt(value, 10) || 0;
 
@@ -324,6 +353,16 @@ router.get('/', verifyAdminToken, async (req, res) => {
     return res.json({
       return_code: 'SUCCESS',
       organisers,
+      recent_payments: paymentsResult.rows.map((row) => ({
+        id: row.id,
+        user_id: row.user_id,
+        name: row.name,
+        email: row.email,
+        amount: parseFloat(row.paid_amount) || 0,
+        credits: n(row.credits_purchased),
+        is_first: row.is_first === true,
+        paid_at: row.created_at
+      })),
       generated_at: new Date().toISOString()
     });
 

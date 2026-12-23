@@ -37,7 +37,7 @@ import {
   CheckBadgeIcon,
 } from '@heroicons/react/24/outline';
 import AdminHeader from '@/components/AdminHeader';
-import { adminApi, getToken, AdminOrganiser, apiBaseUrl } from '@/lib/api';
+import { adminApi, getToken, AdminOrganiser, AdminPayment, apiBaseUrl } from '@/lib/api';
 import { daysSince, formatAge, formatDate } from '@/lib/dates';
 
 type SortKey =
@@ -65,6 +65,11 @@ Expected to come back when they are being tested with. This is a display filter 
 so removing an address from the list is the whole of it.
 */
 const HIDDEN_ORGANISER_EMAILS = ['brookfieldcomfort@gmail.com', 'lmslocal8@gmail.com'];
+
+const isHidden = (email: string | null): boolean =>
+  HIDDEN_ORGANISER_EMAILS.includes((email || '').toLowerCase());
+
+const PAYMENTS_SHOWN = 5;
 
 /*
 THE TILES ARE WORKLISTS, NOT STATISTICS.
@@ -265,6 +270,7 @@ function OrganisersList() {
   const searchParams = useSearchParams();
 
   const [organisers, setOrganisers] = useState<AdminOrganiser[]>([]);
+  const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [search, setSearch] = useState(searchParams.get('q') || '');
   const [filter, setFilter] = useState<Filter>('all');
   const [error, setError] = useState('');
@@ -281,8 +287,9 @@ function OrganisersList() {
         /* Dropped here, once, so every tile count and every filter agrees with the rows below.
            Filtering in the render would leave the totals counting people nobody can see. */
         setOrganisers(
-          result.organisers.filter((o) => !HIDDEN_ORGANISER_EMAILS.includes((o.email || '').toLowerCase()))
+          result.organisers.filter((o) => !isHidden(o.email))
         );
+        setPayments((result.recent_payments || []).filter((p) => !isHidden(p.email)).slice(0, PAYMENTS_SHOWN));
       } else if (result.return_code !== 'UNAUTHORIZED' && result.return_code !== 'TOKEN_EXPIRED') {
         setError(result.message || 'Could not load organisers');
       }
@@ -422,6 +429,34 @@ function OrganisersList() {
               onClick={() => setFilter('quiet')}
             />
           </div>
+        )}
+
+        {/* Answers "any new payers lately?". Separate from the table because the table only holds
+            people with something live, and somebody can pay and have nothing running. */}
+        {payments.length > 0 && (
+          <section className="mb-6 rounded-xl border border-slate-200 bg-white shadow-sm">
+            <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">
+              Latest payments
+            </h2>
+            <ul className="divide-y divide-slate-100 text-sm">
+              {payments.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+                  <span className="font-medium text-slate-900">{p.name || 'Unnamed'}</span>
+                  {p.is_first && (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                      New payer
+                    </span>
+                  )}
+                  <span className="truncate text-xs text-slate-500">{p.email}</span>
+                  <span className="ml-auto tabular-nums text-slate-900">{formatMoney(p.amount)}</span>
+                  <span className="tabular-nums text-slate-500">{p.credits} credits</span>
+                  <span className="w-28 text-right text-slate-500" title={formatAge(p.paid_at)}>
+                    {formatDate(p.paid_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {/*

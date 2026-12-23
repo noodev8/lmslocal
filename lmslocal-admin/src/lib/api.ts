@@ -392,8 +392,23 @@ export interface AdminOrganiser {
   last_player_activity: string | null;
 }
 
+/* One real payment. Covers everyone who paid, including people with nothing live, who are not in
+   the organisers list. */
+export interface AdminPayment {
+  id: number;
+  user_id: number;
+  name: string | null;
+  email: string | null;
+  amount: number;
+  credits: number;
+  /* Their first ever payment - a new payer rather than a top-up. */
+  is_first: boolean;
+  paid_at: string;
+}
+
 export type OrganisersResponse = ApiResponse & {
   organisers?: AdminOrganiser[];
+  recent_payments?: AdminPayment[];
   generated_at?: string;
 };
 
