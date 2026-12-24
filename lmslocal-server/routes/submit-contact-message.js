@@ -4,7 +4,7 @@ API Route: submit-contact-message
 =======================================================================================================================================
 Method: POST
 Purpose: Takes a message from the public contact form in the help centre and emails it to the
-         LMSLocal inbox, with reply_to set to the sender so a reply goes straight back to them.
+         LMSLocal inbox, with replyTo set to the sender so a reply goes straight back to them.
 
          Deliberately unauthenticated. Someone who cannot sign in is exactly the person most
          likely to need to get hold of us, so requiring a session would lock out the case that

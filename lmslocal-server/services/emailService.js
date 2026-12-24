@@ -163,9 +163,10 @@ const deliver = async (emailData, options = {}) => {
     return { error: { message: 'Refused: email contains localhost links - send it from the production admin, not a local server' } };
   }
 
+  // camelCase: the Resend SDK (v4+) silently drops reply_to, so replies would go to noreply.
   const replyTo = process.env.EMAIL_REPLY_TO;
-  if (replyTo && !emailData.reply_to) {
-    emailData = { ...emailData, reply_to: replyTo };
+  if (replyTo && !emailData.replyTo) {
+    emailData = { ...emailData, replyTo };
   }
 
   /*
@@ -1366,7 +1367,7 @@ const sendJoinLmsEmail = async (email, templateData, options = {}) => {
  * would reintroduce the how-to-recruit framing that made the first version grate. The button goes
  * to the competition, where the code already is.
  *
- * deliver() sets reply_to to EMAIL_REPLY_TO on everything we send, so "reply to this email" is
+ * deliver() sets replyTo to EMAIL_REPLY_TO on everything we send, so "reply to this email" is
  * true rather than a friendly-sounding dead end. If that variable is ever unset, this copy has to
  * change with it.
  *
@@ -5250,7 +5251,7 @@ Unsubscribe from competition announcements: ${unsubscribeUrl}
 
 /**
  * Send a message from the public contact form to the LMSLocal inbox.
- * reply_to is set to the sender so a reply goes straight back to them.
+ * replyTo is set to the sender so a reply goes straight back to them.
  * @param {object} message - { name, email, subject, body }
  */
 const sendContactMessage = async (message) => {
@@ -5279,7 +5280,7 @@ const sendContactMessage = async (message) => {
   const result = await sendEmail({
     from: `${process.env.EMAIL_NAME} <${process.env.EMAIL_FROM}>`,
     to: ['lmslocal8@gmail.com'],
-    reply_to: email,
+    replyTo: email,
     subject: `Contact: ${subject} - ${name}`,
     html: htmlContent
   });
