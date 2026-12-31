@@ -314,10 +314,13 @@ router.post('/', verifyToken, async (req, res) => {
             lives_remaining = $2,
             teams_reset_round = 0,
             re_buys = 0,
+            -- The organiser hid the last run, not this one. Left set, the competition would drop
+            -- off their dashboard by itself the moment the new run finished (2026-12-31).
+            hidden = CASE WHEN user_id = $3 THEN false ELSE hidden END,
             joined_at = CURRENT_TIMESTAMP
         WHERE competition_id = $1
         RETURNING user_id
-      `, [competition_id, competition.lives_per_player]);
+      `, [competition_id, competition.lives_per_player, competition.organiser_id]);
 
 
       // 9. Create comprehensive audit log entry

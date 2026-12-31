@@ -737,14 +737,16 @@ export default function DashboardPage() {
                             <ChartBarIcon className="h-4 w-4" />
                             {competition.is_organiser ? 'Manage competition' : 'View competition'}
                           </Link>
-                          {competition.is_participant && !competition.is_organiser && (
+                          {/* An organiser may only hide a finished competition: this list is their
+                              way in to manage it. The server enforces the same rule. */}
+                          {competition.is_participant && (!competition.is_organiser || competitionStatus.isComplete) && (
                             <button
                               onClick={() => handleDeleteClick(competition)}
                               disabled={hidingCompetition === competition.id}
                               className={`${LABEL} text-ink-fade underline decoration-dotted underline-offset-[4px] transition-colors hover:text-ink disabled:opacity-50`}
                               title="Remove this competition from your dashboard"
                             >
-                              {hidingCompetition === competition.id ? 'Removing...' : 'Delete for me'}
+                              {hidingCompetition === competition.id ? 'Removing...' : competition.is_organiser ? 'Hide' : 'Delete for me'}
                             </button>
                           )}
                         </div>
@@ -810,6 +812,9 @@ export default function DashboardPage() {
 
             <p className="mb-6 text-[15px] text-ink-fade">
               Hide &quot;{competitionToDelete.name}&quot; from your dashboard? This will remove it from your view.
+              {competitionToDelete.is_organiser && (
+                <> It isn&apos;t deleted, and your players can still see it. To run it again or delete it, do that from Settings before you hide it.</>
+              )}
             </p>
 
             <div className="flex justify-end gap-3">

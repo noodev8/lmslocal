@@ -25,12 +25,14 @@ class MatchdayCard extends StatelessWidget {
     super.key,
     required this.competition,
     required this.onRename,
-    required this.onHide,
+    this.onHide,
   });
 
   final Competition competition;
   final VoidCallback onRename;
-  final VoidCallback onHide;
+
+  /// Null when this person may not hide it, which leaves the bin off the card.
+  final VoidCallback? onHide;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +97,8 @@ class MatchdayCard extends StatelessWidget {
                       ),
                     ),
                     _iconButton(Icons.edit_outlined, 20, onRename),
-                    _iconButton(Icons.delete_outline, 22, onHide),
+                    if (onHide != null)
+                      _iconButton(Icons.delete_outline, 22, onHide!),
                   ],
                 ),
                 const SizedBox(height: 12),

@@ -329,8 +329,10 @@ router.post('/', verifyToken, async (req, res) => {
       LEFT JOIN app_user winner ON c.winner_id = winner.id
 
       WHERE (
-        -- User has access as organizer OR participant
-        c.organiser_id = $1 OR
+        -- User has access as organizer OR participant. An organiser's own hide only counts once
+        -- the competition is finished: the web reaches the management screens through this list,
+        -- so a live competition must never drop off it (hide-competition.js, 2026-12-31).
+        (c.organiser_id = $1 AND (cu.hidden IS NOT TRUE OR c.status <> 'COMPLETE')) OR
         (cu.user_id IS NOT NULL AND (cu.hidden IS NULL OR cu.hidden = false))
       )
       AND c.game_type = ANY($2::text[])        -- only games this client can show

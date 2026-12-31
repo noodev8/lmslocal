@@ -9,6 +9,11 @@ IMPORTANT BEHAVIOR (added Dec 2024):
 - If competition has NOT started: Player is FULLY REMOVED from the competition (all data deleted)
 - If competition HAS started: Competition is just HIDDEN from their dashboard (data preserved)
 
+ORGANISERS (2026-12-31): someone hiding a competition they run is never removed from it.
+- FINISHED: hidden, like anyone else's.
+- NOT finished: refused with FORBIDDEN. Hiding it would take away their way in to manage it. App
+  versions already installed still show organisers the bin, so the refusal has to live here.
+
 "Competition started" is defined as:
 - Round number >= 2, OR
 - Round 1 exists AND its lock_time has passed
@@ -40,6 +45,7 @@ Return Codes:
 "INVALID_COMPETITION_ID"
 "NOT_MEMBER"
 "ALREADY_HIDDEN"
+"FORBIDDEN"              - the organiser, and the competition is not finished
 "SERVER_ERROR"
 =======================================================================================================================================
 */
@@ -85,6 +91,8 @@ router.post('/', verifyToken, async (req, res) => {
         cu.status,
         cu.hidden,
         c.name as competition_name,
+        c.status as competition_status,
+        (c.organiser_id = cu.user_id) as is_organiser,
         -- Get the maximum round number for this competition
         COALESCE(MAX(r.round_number), 0) as max_round_number,
         -- Get round 1's lock time (if it exists)
@@ -114,6 +122,15 @@ router.post('/', verifyToken, async (req, res) => {
 
     const data = statusResult.rows[0];
 
+    // Before the ALREADY_HIDDEN check: a live competition can carry an old hidden mark that the
+    // dashboard ignores, and "already hidden" would be untrue of a card they are looking at.
+    if (data.is_organiser && data.competition_status !== 'COMPLETE') {
+      return res.status(200).json({
+        return_code: "FORBIDDEN",
+        message: "You run this competition, so you can only hide it once it has finished"
+      });
+    }
+
     // Check if competition is already hidden
     if (data.hidden === true) {
       return res.status(200).json({
@@ -135,7 +152,7 @@ router.post('/', verifyToken, async (req, res) => {
       (round1LockTime !== null && currentTime >= round1LockTime);
 
     // === BRANCH: FULL REMOVAL vs HIDE ===
-    if (!competitionStarted) {
+    if (!competitionStarted && !data.is_organiser) {
       // =====================================================================
       // COMPETITION NOT STARTED: Full removal - delete player from all tables
       // =====================================================================

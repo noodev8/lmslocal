@@ -959,6 +959,13 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  /// Whoever runs a competition may only hide it once it has finished, so they
+  /// cannot lose sight of one still being played. `/hide-competition` enforces
+  /// the same rule.
+  bool _canHide(Competition competition) =>
+      competition.isParticipant &&
+      (!competition.isOrganiser || competition.isComplete);
+
   void _showDeleteConfirmation(Competition competition) {
     final hasNotStarted = competition.status == 'SETUP';
     final message = hasNotStarted
@@ -1042,6 +1049,14 @@ class _DashboardPageState extends State<DashboardPage> {
 
       // Close loading dialog
       Navigator.of(context).pop();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+              'Could not remove that competition. Please try again.'),
+          backgroundColor: GameTheme.accentRed,
+        ),
+      );
     }
   }
 
@@ -1249,7 +1264,9 @@ class _DashboardPageState extends State<DashboardPage> {
       return MatchdayCard(
         competition: competition,
         onRename: () => _showRenameDialog(competition),
-        onHide: () => _showDeleteConfirmation(competition),
+        onHide: _canHide(competition)
+            ? () => _showDeleteConfirmation(competition)
+            : null,
       );
     }
 
@@ -1367,19 +1384,19 @@ class _DashboardPageState extends State<DashboardPage> {
                         ),
                       ),
                     ),
-                    // Allow hiding any competition from dashboard
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _showDeleteConfirmation(competition),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Icon(
-                          Icons.delete_outline,
-                          size: 22,
-                          color: GameTheme.textMuted,
+                    if (_canHide(competition))
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _showDeleteConfirmation(competition),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.delete_outline,
+                            size: 22,
+                            color: GameTheme.textMuted,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
