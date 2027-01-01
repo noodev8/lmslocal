@@ -2,85 +2,19 @@
 =======================================================================================================================================
 Round Over Service
 =======================================================================================================================================
-Purpose: The one definition of who is told a round has been settled, and what they are told.
-         Outline row: Player | Game | Round Over. email_type stays 'results'.
-         Since 2026-11-26 it covers both games, one email per PERSON across every competition
-         with news for them (docs/matchday.md §9.1). Everything below about readiness and
-         recipients is LMS's half (findLmsItems), unchanged; MATCHDAY_ITEMS_SQL mirrors it.
+Purpose: Tells players a round is settled and the next is open. One email per PERSON across both
+         games (docs/matchday.md §9.1). email_type is 'results'.
 
-The email every player gets every week, and the one the rest of the system exists to support.
+Who qualifies:
+- the latest fully processed round is followed by one that has fixtures and has NOT locked. Without
+  a next round it is a dead end; after lock it is too late to be useful. No exemptions (2026-09-12)
+- became ready within ROUND_OVER_WINDOW_DAYS
+- was in the settled round (player_progress), so earlier eliminations are not told again
+- has not already picked in the next round; the LMS organiser is exempt, as their copy is the report
+- real email, competition not archived, not already queued for this round, not opted out
 
-READINESS IS THE WHOLE DESIGN. It is not ready when a round ends; it is ready when a round ends AND
-the next round's fixtures are in. A "round over" email with nothing to do next is a dead end - the
-player reads who went out, has nowhere to go, and has to come back later anyway. Waiting turns two
-half-emails into one that settles the last round and opens the next in the same breath.
-
-Ready when the highest FULLY PROCESSED round is followed by a round N+1 that has fixtures AND
-round N+1 has not locked yet - see the lock clause in findCandidates. Readiness once ran until
-N+1 was itself processed, which meant the whole gap between kickoff and results being keyed, so
-a player could be handed a deadline that passed on Saturday afternoon and asked to pick.
-
-Anything else is somebody else's email. Results outstanding -> resultReminder. Settled with no
-next round staged -> fixtureReminder. Competition finished -> gameComplete.
-
-THAT LAST ONE USED TO BE THIS EMAIL TOO, and it was a mistake (fixed 2026-08-14). A second arm
-here read "or competition status COMPLETE", so the final round being processed fired BOTH this and
-gameComplete - one event, two emails, both announcing the same winner to anyone who reached the
-end. gameComplete now owns a competition ending outright, for everybody who took part rather than
-just the finalists, and this email owns "a round ended and the next one is open".
-
-The fix was to remove a rule rather than add one: the alternative considered was gameComplete
-excluding final-round players, which would have meant one email reaching into player_progress to
-work out who it was NOT for.
-
-The cost, accepted: a final-round player is no longer told their own last pick and how it went.
-They get gameComplete, which names the winner and says whether they survived, but not "your team
-lost". They watched that match; the winner is the part they need.
-
-RECIPIENTS COME FROM player_progress, one row per player per round, which is exactly "who was in
-this round". A player eliminated in round 3 has no row for round 5 and is not told about a round
-they had no part in - that falls out of the data rather than needing a rule. NO-PICK is a real row
-there (chosen_team = 'NO-PICK', outcome LOSE), so somebody who forgot to pick is still told what
-it cost.
-
-MINUS ANYONE WHO HAS ALREADY PICKED IN THE NEXT ROUND (added 2026-08-25). The email's job is to
-bring the player back to the app; if they are already there and have picked, it has nothing left
-to do. The organiser is exempt - their copy is also the competition-wide report.
-
-MINUS EVERYONE ONCE ROUND N+1 LOCKS (added 2026-08-26, made absolute 2026-09-12). THE EMAIL DIES
-WHEN THE ROUND IT OPENS KICKS OFF. No exemptions, and that is the point of it - the two that used
-to be here both rotted the same way.
-
-Eliminated players were exempt because this is their only notification and lock was said to shrink
-an already short window. The window was never short: a round settles on the Sunday night and the
-next locks the following Saturday.
-
-The organiser was exempt because their copy carries the competition-wide report, which was held not
-to stop being true at kickoff. True on the Monday. Not true six days later, when the survivor
-counts it quotes are about to be overwritten by a round already being played - and the organiser
-needs an email about a round less than anyone, having keyed the results themselves.
-
-What both bought was an offer to send that never expired: a card on the admin screen still
-proposing, a week on, to announce a round that had since been played. BEING LATE IS A FACT ABOUT
-THE SEND, NOT ABOUT THE READER, so it cannot be argued away one group at a time.
-
-The cost, accepted: if nobody presses the button before lock, nobody is told at all - an eliminated
-player never learns by email that they went out. Silence is the better of the two. By then they
-have watched a round play out without them and the news has told itself; an email arriving after
-that is not news, it is a system admitting it was late.
-
-The queue-to-send gap is a separate matter and is still covered: a row can be queued while the
-round is open and drained after it locks, so services/emailService.js re-reads the lock time when
-it builds the email and drops the deadline, the fixture list and the pick button if it has passed.
-
-Two different questions, deliberately answered from two places:
-  - "did your team win?"    -> player_progress.outcome for this round
-  - "are you still in?"     -> competition_user.status
-A player with a life left loses and stays in, so one cannot be derived from the other.
-
-Counts are exact and names are sampled. A 100-player competition cannot send a 100-line email, and
-the names are there to make it feel like a competition rather than a report - five a side is
-plenty for that.
+"Did your team win?" is player_progress.outcome; "are you still in?" is competition_user.status. A
+player with a life left loses and stays in, so neither gives the other.
 =======================================================================================================================================
 */
 
@@ -98,15 +32,13 @@ const EMAIL_TYPE = 'results';
 const SAMPLE_SIZE = 5;
 
 /**
- * The subject line. A function because it carries the competition name and round, and the tracking
- * row is written before the template is built - the two have to say the same thing.
+ * A function because the tracking row and the template must carry the same subject.
  */
 const subjectFor = (competitionName, roundNumber) => `${competitionName} — Round ${roundNumber} results`;
 
 /**
- * Last Man Standing's items: one row per player per competition with a settled round - the shape
- * this service returned before Matchday. Always platform-wide, because findCandidates needs every
- * competition a person has news in; the scope is applied after grouping.
+ * LMS items, one row per player per competition. Always platform-wide: findCandidates needs every
+ * competition a person has news in, and applies the scope after grouping.
  *
  * @returns {Promise<Array>} item rows, each carrying everything lmsTemplateData needs
  */
@@ -131,10 +63,8 @@ async function findLmsItems() {
       pp.chosen_team,
 
       /*
-      The pick spelled out - "Arsenal", not the "ARS" that player_progress stores. Correlated on
-      the competition's own team_list, since short names are only unique within one. NULL for
-      'NO-PICK' and for a team since removed from the list, and the template falls back to the
-      stored code rather than printing nothing.
+      The full team name, looked up in this competition's own list because short names repeat across
+      lists. NULL for NO-PICK or a removed team; the template then uses the code.
       */
       (
         SELECT t.name
@@ -144,20 +74,12 @@ async function findLmsItems() {
         LIMIT 1
       ) AS chosen_team_name,
       pp.outcome,
-      -- Their match was not played (VOID): they went through without their team winning, and
-      -- the email must not say it won. services/fixtureResult.js. A scalar on the row's own
-      -- fixture, NULL for a missed pick.
+      -- Their match was VOID: they went through without winning, and the email must not say they won.
       (SELECT f.result = 'VOID' FROM fixture f WHERE f.id = pp.fixture_id) AS pick_void,
       cu.status              AS player_status,
       cu.lives_remaining,
 
-      /*
-      Whether this recipient runs the competition. Every organiser plays in their own competition
-      - 29 of 30 - so they were already getting this email as a player; this flag adds an
-      organiser block to their copy rather than sending them a second email. That is deliberate:
-      a separate organiser email would collide with this one under magic send, and which of the
-      two survived would be decided by whichever the operator pressed first.
-      */
+      /* Adds an organiser block to their copy. A separate email would lose to this one in the quiet period. */
       (pp.player_id = c.organiser_id) AS is_organiser,
 
       -- The shape of the competition after this round. Constant per competition, so these are
@@ -216,19 +138,12 @@ async function findLmsItems() {
 
     FROM competition c
 
-    /*
-    The highest round that is genuinely settled: it has fixtures and every one of them has been
-    processed. LATERAL so the fixture aggregate is computed for that round alone.
-    */
+    /* The highest round with every fixture processed. LATERAL so only that round is aggregated. */
     INNER JOIN LATERAL (
       SELECT
         r.id,
         r.round_number,
-        /*
-        When this round was settled. Not used by the template: it drives the "waiting since"
-        column on the admin screen, which is how the operator tells a round that finished last
-        night from one that finished in the spring.
-        */
+        /* For the admin screen's date column; the template does not use it. */
         (SELECT MAX(f2.processed) FROM fixture f2 WHERE f2.round_id = r.id) AS settled_at
       FROM round r
       WHERE r.competition_id = c.id
@@ -238,10 +153,7 @@ async function findLmsItems() {
       LIMIT 1
     ) last_round ON true
 
-    /*
-    The next round, and only if it carries fixtures. LEFT JOIN because a finished competition has
-    no next round and still qualifies - the readiness test below is what enforces the rule.
-    */
+    /* The next round, only if it has fixtures. */
     LEFT JOIN LATERAL (
       SELECT r.id, r.round_number, r.lock_time, r.created_at
       FROM round r
@@ -271,32 +183,12 @@ async function findLmsItems() {
       -- Last Man Standing's copy: no other game receives it. See isLmsSql.
       ${isLmsSql('c')} AND
 
-      /*
-      The readiness rule, and now the ONLY arm of it: the next round is staged.
-
-      There used to be a second arm - "or the competition is COMPLETE" - and it was the entire
-      overlap with game_complete. Both emails fired on the same event, the final round being
-      processed, so a player who reached the end got two messages announcing the same winner.
-      Removed 2026-08-14; game_complete is the email for a competition ending, for everybody who
-      took part.
-
-      Dropping it also makes this service's founding rule true by construction rather than by a
-      branch: "never a dead end" now holds because a next round is the only thing that qualifies.
-      */
+      /* The next round must exist. A competition's ending belongs to game_complete. */
       next_round.id IS NOT NULL
 
       /*
-      Already picked in the next round -> not sent. The email exists to get the player back into
-      the app to pick; somebody who has picked is already there, and telling them again buys
-      nothing. At a few thousand players that is most of a send saved on an active competition.
-
-      The organiser is exempt. Their copy carries the organiser block (see is_organiser above),
-      which is not about picking at all, and they are usually the first person in - so keying
-      their own pick would silently cost them the one email that tells them how the round went
-      across the competition.
-
-      Note this cannot suppress an eliminated player: they have no next round to pick in, so the
-      NOT EXISTS holds and they are still told how their last round ended.
+      Already picked in the next round -> not sent: they are back in the app. The organiser is exempt
+      because their copy reports on the whole competition.
       */
       AND (
         pp.player_id = c.organiser_id
@@ -308,37 +200,8 @@ async function findLmsItems() {
       )
 
       /*
-      AND ONLY WHILE THE NEXT ROUND CAN STILL BE ENTERED. Readiness used to hold until the next
-      round was fully PROCESSED, which left the whole gap between kickoff and results going in -
-      most of a weekend - during which this email showed fixtures and a deadline that had already
-      passed and asked the player to pick. That is the founding rule broken: not a dead end
-      because there is nothing next, but because what is next cannot be entered.
-
-      NO EXEMPTIONS (2026-09-12). Both of the ones that used to be here are gone, and they went for
-      the same reason rather than two:
-
-        - ELIMINATED PLAYERS were exempt because this is their only notification and lock was said
-          to shrink an already short window. The window was never short - a round settles on the
-          Sunday night and the next locks the following Saturday.
-
-        - The ORGANISER was exempt because their copy is the competition-wide report, which was
-          held not to stop being true at kickoff. True on the Monday. Not true six days later,
-          when the survivor counts it quotes are about to be overwritten by a round already being
-          played - and the organiser is the one person who needs an email about a round least,
-          having keyed the results themselves.
-
-      What both exemptions actually bought was an offer to send that never expired: a card on the
-      admin screen still proposing, a week on, to announce a round that had since been played.
-      Being late is a fact about the send, not about the reader, so it cannot be argued away one
-      group at a time. The rule states itself now - THE EMAIL DIES WHEN THE ROUND IT OPENS KICKS
-      OFF - and a rule with no exemptions is one that cannot rot at the edges.
-
-      So this withdraws the email from everyone it has become useless to. They are told nothing
-      instead of told wrongly, which is the better of the two - a message saying what they missed
-      is a different email, and deliberately not this one.
-
-      A missing lock_time counts as OPEN. Every round carries one today, so this is a guard
-      rather than a case; silently withholding is the worse way to be wrong.
+      Nobody is told once the next round locks (2026-09-12): by then the news is stale and the deadline
+      has gone. A missing lock_time counts as open.
       */
       AND (
         next_round.lock_time IS NULL
@@ -371,8 +234,7 @@ async function findLmsItems() {
 }
 
 /**
- * The template data for one LMS competition - the email as it was before Matchday, and the LMS
- * item inside a bundled one.
+ * The template data for one LMS competition, alone or inside a bundled email.
  *
  * @param {object} candidate - an LMS item row from findLmsItems
  * @returns {Promise<object>}
@@ -408,14 +270,7 @@ async function lmsTemplateData(candidate) {
 
   const survivors = Number(survivors_count) || 0;
 
-  /*
-  Always false now, and kept only so the template's shape does not change under it. A candidate
-  must have a next round staged to get here (see findCandidates), and a COMPLETE competition has
-  none - so the "who won" branch below is unreachable. gameComplete owns a competition ending.
-
-  Left in rather than ripped out because the template reads these three keys and a missing key
-  renders differently from a false one. Remove them together when that template is next touched.
-  */
+  /* Always false, since a next round is required. Kept because the template reads these keys. */
   const isComplete = competition_status === 'COMPLETE';
 
   return {
@@ -428,11 +283,7 @@ async function lmsTemplateData(candidate) {
     round_id,
     round_number: Number(round_number),
 
-    /*
-    The recipient's own round. chosen_team carries the full name the reader would say out loud;
-    missed_pick is taken from the raw code below, because 'NO-PICK' is a real value here, not a
-    missing one, and it has no row in team to resolve against.
-    */
+    /* missed_pick comes from the raw code: 'NO-PICK' is a real value with no team to look up. */
     chosen_team: chosen_team_name || chosen_team,
     outcome,
     pick_void: pick_void === true,
@@ -445,18 +296,10 @@ async function lmsTemplateData(candidate) {
     survivors_sample: survivors_sample || null,
     out_this_round_sample: out_this_round_sample || null,
 
-    /*
-    Adds an organiser block to this recipient's copy. Coerced rather than passed through: this is
-    stored on email_queue.template_data as JSON and read back by the template, so it must be a
-    real boolean and not whatever the driver hands back for a SQL comparison.
-    */
+    /* A real boolean, because this is stored as JSON. */
     is_organiser: is_organiser === true,
 
-    /*
-    The ending, when there is one. A COMPLETE competition with one survivor has a winner; with
-    none, everybody left went out together and there is no winner to name. Same three-way split as
-    services/gameComplete.js, and for the same reason - it is what the data can actually say.
-    */
+    /* One survivor is a winner; none means everyone left went out together. */
     competition_complete: isComplete,
     winner_names: isComplete ? survivors_sample : null,
     is_draw: isComplete && survivors !== 1,
@@ -471,21 +314,9 @@ async function lmsTemplateData(candidate) {
 }
 
 /*
-Matchday's half (docs/matchday.md §9.1). The same readiness as LMS, clause for clause: the highest
-fully processed round, a next round with fixtures, not yet locked, ready recently, once per player
-per round. What differs is who was in the round and what "already back in the app" means:
-
-  - RECIPIENTS are the competition's members. Nobody is eliminated in Matchday and joining closes
-    when round 1 locks (§6), so every member was in every settled round. There is no
-    player_progress to read, and nothing to read it for.
-  - ALREADY PREDICTED in the next round -> not sent, the counterpart of LMS's "already picked".
-    Any one prediction counts: the player is in the app, and the table is on the screen they used.
-  - NO ORGANISER EXEMPTION. LMS exempts the organiser because their copy carries the organiser
-    block; Matchday's has none, so there is nothing for the exemption to protect.
-
-A Matchday competition's final round leaves no next round, so it qualifies for nothing here -
-the same as LMS, where game_complete owns the ending. Matchday's game_complete is not built yet;
-until it is, the last round of a Matchday game sends no email.
+Matchday's half, with the same readiness rule. Recipients are all members, since nobody is
+eliminated; any one prediction counts as already back; no organiser exemption, because their copy
+has no organiser block.
 */
 const MATCHDAY_ITEMS_SQL = `
     SELECT
@@ -576,13 +407,8 @@ const MATCHDAY_ITEMS_SQL = `
 `;
 
 /**
- * Find every PERSON who should be told a round is settled, with every competition that has news
- * for them. One email per person across both games - docs/matchday.md §9.1, and
- * services/emailBundle.js for the grouping and the scope rule.
- *
- * The lead item is the one whose next round locks first: the email's most urgent job is the next
- * deadline. A finished-for-them LMS item (knocked out) sorts by the same next round, which still
- * exists for everybody else.
+ * Every PERSON who should be told a round is settled, with every competition that has news for them.
+ * The lead item is the one whose next round locks first.
  *
  * @param {object} [opts]
  * @param {number} [opts.competition_id] - only people with news in this competition
@@ -606,10 +432,7 @@ async function findCandidates(opts = {}) {
   });
 }
 
-/*
-A person whose only news is one LMS competition: rendered exactly as before Matchday. A queued row
-from before 2026-11-26 has no `items` and counts too.
-*/
+/* One LMS competition only: rendered as it was before Matchday. Older queued rows have no items. */
 const isLegacyLms = (candidate) =>
   !candidate.items || (candidate.items.length === 1 && candidate.items[0].game_type === 'lms');
 
@@ -617,9 +440,7 @@ const isLegacyLms = (candidate) =>
 const TABLE_TOP = 5;
 
 /**
- * One Matchday competition's part of the email: this player's round, where they stand, and the
- * next round. Totals come from services/matchdayTable.js, the one place they are derived
- * (docs/matchday.md §4.2); the round's own breakdown is this player's settled predictions.
+ * One Matchday competition's part of the email. Totals come from services/matchdayTable.js.
  */
 async function matchdayItemData(item) {
   const own = await query(`
@@ -669,11 +490,7 @@ async function matchdayItemData(item) {
 }
 
 /**
- * Build the template data one email needs.
- *
- * A person whose only news is one LMS competition gets EXACTLY the data this built before Matchday
- * (lmsTemplateData, no `items`), so the template renders them the email it always has. Anyone else
- * gets `items`, one per competition in deadline order.
+ * Build the template data one email needs. Without items, the template renders the single-LMS email.
  *
  * @param {object} candidate - from findCandidates
  * @returns {Promise<object>} template data, stored on email_queue.template_data

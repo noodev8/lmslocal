@@ -2,32 +2,13 @@
 =======================================================================================================================================
 Empty Competition Service
 =======================================================================================================================================
-Purpose: The one definition of which organiser set a competition up and never got anybody into it,
-         and how that email is built.
+Purpose: Which organiser set up a competition that nobody joined. One email per competition, ever.
 
-REPLACED services/signupNudge.js, 2026-08-18, before either was ever sent. That one chased people
-who registered and did nothing at all - 98 of them, a bigger number than this by a factor of
-twenty. It was dropped on a judgement about warmth, not volume: registering is free and takes a
-minute, so a dormant signup may only ever have been looking. Naming a competition, choosing a
-prize structure and picking a start date is somebody who had a go and stalled. Fewer people,
-much further down the funnel, and only one nudge email is wanted.
+Chosen over chasing dormant signups (2026-08-18): creating a competition shows real intent.
 
-The state this is about has nothing else pointing at it. share_reminder (built, unwired) needs
-round 1 to exist and lock within 48 hours; three of the four competitions in this state when it
-was written had no rounds at all, so it would never have fired for them. There is no deadline
-attached to "created it and never told anyone" - which is exactly why it goes unnoticed.
-
-The eligibility rules, all in findCandidates below:
-  - competition created more than NUDGE_AFTER_DAYS ago
-  - nobody has joined it but the organiser themselves
-  - competition not COMPLETE
-  - organiser has a real email (guest and bot accounts both use @lms-guest.com)
-  - no empty_comp already queued for this competition, whatever its status
-  - not opted out of the Info group, per services/emailPreference.js
-
-Scoped, like created_comp: it names one competition and carries that competition's code, so the
-grain is one email per competition rather than one per organiser. Somebody who set up two empty
-competitions has two of them to fill.
+Who qualifies:
+- created more than NUDGE_AFTER_DAYS ago, not COMPLETE, nobody joined but the organiser
+- organiser has a real email, not already queued for this competition, not opted out
 =======================================================================================================================================
 */
 
@@ -39,56 +20,18 @@ const { isLmsSql, isMatchdaySql } = require('./gameType');
 
 const EMAIL_TYPE = 'empty_comp';
 
-/*
-How long a competition sits empty before its organiser is asked about it. Andreas's call,
-2026-08-18, carried over from the email this replaced.
-
-Long enough that it is not chasing somebody who set one up this morning and is getting to the
-sharing tonight, short enough to land while they still mean to do it. The four competitions in
-this state when it was written were 9, 15, 29 and 33 days old, so a week is comfortably inside the
-window where this is still news to them.
-*/
+/* Long enough not to chase somebody still getting round to sharing it (Andreas, 2026-08-18). */
 const NUDGE_AFTER_DAYS = 7;
 
 /*
-What counts as empty: NOBODY BUT THE ORGANISER HAS JOINED - the organiser's own row excluded by
-id rather than counted and allowed for with a threshold.
-
-The obvious version is "one member or fewer", because most organisers play in their own
-competition and hold a row of their own. It is wrong in a way that only shows up in the copy: at a
-count of one, the member MIGHT be the organiser, or it might be one real person who joined and is
-sitting there on their own. Those are opposite situations, and an email opening "nobody has joined
-yet" is a lie in the second - to the one organiser who did get somebody in.
-
-Excluding the organiser by id collapses that. The count is of people who ANSWERED, so zero means
-zero, whether or not the organiser plays too. Competition 208 read nought and 176, 177 and 198 read
-one apiece under the old test; all four are the same situation and all four read zero under this
-one.
+Empty means nobody BUT the organiser. Excluded by id, not by allowing a count of one: that one
+could be a real player, and "nobody has joined" would be untrue.
 */
 
-/*
-BOTS ARE EXCLUDED FROM THE COUNT BUT GUESTS ARE NOT, and the two look almost identical in the
-data - every bot address and every guest address ends @lms-guest.com (services/botPool.js). Only
-the bot_ prefix separates them.
-
-It matters in both directions. A guest is somebody the organiser added by hand because they have
-no phone or no email; they are a player, they are on the sheet, they can win the thing, and a
-competition holding three of them is not empty. A bot is an account we drive, and a competition
-seeded with bots and nobody else IS empty however full it looks - which is the case this email
-would otherwise miss entirely and silently.
-*/
+/* Bots are not counted, guests are. Both end @lms-guest.com; only the bot_ prefix tells them apart. */
 const BOT_EMAIL_LIKE = 'bot_%@lms-guest.com';
 
-/*
-The subject carries the competition name, so it is a function rather than a constant - the
-tracking row is written before the template is built and the two have to say the same thing.
-emailService.buildEmptyCompEmail reads this same function.
-
-A QUESTION, NOT A VERDICT. The first version read "Nobody has joined X yet", which is the query's
-finding stated back at the organiser as a fact about their failure. Same information, and it lands
-as a scolding before the email is even open. What we actually want to know is whether they still
-intend to run it - so the subject asks that, and the answer is allowed to be no.
-*/
+/* A question, not a verdict: "nobody has joined" reads as a scolding. */
 const subjectFor = (competitionName) => `Still planning to run ${competitionName}?`;
 
 /**
@@ -113,11 +56,7 @@ async function findCandidates(opts = {}) {
       c.invite_code,
       c.created_at,
 
-      /*
-      Returned as well as tested. It is always nought by definition of the WHERE clause below, and
-      it is selected anyway so the row the operator reads on screen carries the number rather than
-      asking them to trust the filter.
-      */
+      /* Always nought here; returned so the operator sees the number. */
       (SELECT COUNT(*) FROM competition_user cu
          JOIN app_user au ON au.id = cu.user_id
         WHERE cu.competition_id = c.id
@@ -196,10 +135,7 @@ async function buildTemplateData(candidate) {
     joiner_count
   } = candidate;
 
-  /*
-  Resolved at queue time so the stored template_data is self-contained - a queued email must still
-  render correctly if it is sent later.
-  */
+  /* Resolved at queue time, so a queued email still renders correctly later. */
   const token = await getOrCreateToken(user_id);
   const unsubscribe = token ? unsubscribeLinks(token, groupFor(EMAIL_TYPE)) : null;
 

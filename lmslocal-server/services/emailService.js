@@ -8,10 +8,7 @@ Purpose: Handle email sending for verification and password reset using Resend A
 
 const { Resend } = require('resend');
 
-/*
-The subject lives with the service that queues the email, not here, because the tracking row is
-written there before the template is built and the two have to say the same thing.
-*/
+/* From the service that queues the email, so the tracking row and the email carry the same subject. */
 const { SUBJECT: JOIN_LMS_SUBJECT } = require('./joinLms');
 const { subjectFor: emptyCompSubjectFor } = require('./emptyComp');
 const { subjectFor: createdCompSubjectFor } = require('./createdComp');
@@ -26,12 +23,7 @@ const { subjectFor: hintSubjectFor } = require('./hints');
 const { subjectFor: joinBlockedSubjectFor } = require('./joinBlocked');
 const { subjectFor: pickReminderSubjectFor, subjectForData: pickReminderSubjectForData } = require('./pickReminder');
 const { subjectFor: organiserNudgeSubjectFor, subjectForData: organiserNudgeSubjectForData } = require('./organiserNudge');
-/*
-SAMPLE_SIZE comes across as well as the subject, which none of the others need. The summary block
-says "3 players are out" and then names some of them, and whether that list is the lot or a sample
-decides whether the line reads "Bob, Sue" or "including Bob, Sue" - a difference the template
-cannot work out for itself without knowing the cap the query applied.
-*/
+/* SAMPLE_SIZE tells the template whether the names are everyone or only some of them. */
 const {
   subjectFor: organiserRoundSubjectFor,
   subjectForData: organiserRoundSubjectForData,
@@ -43,26 +35,15 @@ const { formatUk, formatUkDate, formatUkDateTime, formatUkShort } = require('./d
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-/*
-Stamped on every email_send_log row. A constant rather than a guess, so the day of the SES cutover
-can be counted per provider instead of as one undifferentiated total.
-*/
+/* Recorded on every email_send_log row, so a change of provider can be counted. */
 const EMAIL_PROVIDER = 'resend';
 
 // Where a test send is redirected. Overridable so this is not a hardcoded personal address.
 const TEST_RECIPIENT = process.env.EMAIL_TEST_RECIPIENT || 'aandreou25@gmail.com';
 
 /**
- * First word of a display name, for greetings only.
- *
- * display_name is free text the user typed, and about two thirds of them are a full name, so
- * "Hi Andreas Andreou," reads like a letter from a bank. This is a presentation rule, not a data
- * change: the stored name is untouched and anywhere we identify a person - admin screens, audit
- * log, the players list - still shows it in full.
- *
- * Deliberately just the first whitespace-separated word. No attempt to understand titles,
- * particles or double-barrelled names: over-cleverness here mangles real names, and the failure
- * mode of taking one word too few is a friendly greeting rather than a wrong one.
+ * First word of a display name, for greetings only. Deliberately simple: anything cleverer mangles
+ * real names.
  *
  * @param {string} name - display_name as stored
  * @returns {string} first word, or 'there' if there is nothing usable
@@ -73,31 +54,8 @@ const firstName = (name) => {
 };
 
 /**
- * The single point every email leaves through.
- *
- * This replaces a hardcoded `emailData.to = [...]` that sat in a wrapper called by only five of
- * the twelve senders. The other seven - including pick reminder, results and welcome - called
- * resend.emails.send directly and so were never redirected at all, despite the comment claiming
- * ALL EMAILS. Anyone reading that line reasonably concluded nothing could reach a real inbox;
- * three of the live player emails always could.
- *
- * It is now literally true: verification, password reset and the payment confirmation were the
- * last holding their own `resend.emails.send`, and they come through here as well. What they gain is the reply-to default and one place to repoint at a new
- * provider - NOT test mode, which needs an `options` argument none of their callers can pass;
- * nobody can ask for a test copy of an email triggered by their own signup. This is now the ONLY place in the codebase that constructs a Resend client or
- * calls `resend.emails.send`, which is what makes a change of provider one function rather than
- * a search. Keep it that way - a new sender builds a payload and hands it to deliver().
- *
- * Two standalone CLI scripts held their own client and were deleted rather than ported:
- * `send-reminder.js` (a one-off that mailed a hand-made CSV) and
- * `scripts/send-competition-announcement.js`. Neither was imported by anything, and neither
- * honoured opt-outs or carried an unsubscribe footer - running either would have mailed people
- * who had unsubscribed. If a bulk send by hand is ever wanted again, build it on the candidate
- * query + catalog pipeline (services/pickReminder.js is the worked example), not on a second
- * client.
- *
- * Test mode is now a parameter rather than a line to comment out, so it can be driven from the
- * admin screen per send, and there is one place to check rather than twelve.
+ * The single point every email leaves through, and the only place that may call Resend. A new sender
+ * builds a payload and hands it here, or it skips the opt-out check.
  *
  * @param {object} emailData - payload for resend.emails.send
  * @param {object} [options]
@@ -108,25 +66,8 @@ const deliver = async (emailData, options = {}) => {
   const { testMode = false, testRecipient = TEST_RECIPIENT } = options;
 
   /*
-  The opt-out check, here and not in the callers.
-
-  Every candidate query already excludes people who have unsubscribed, but that is a decision made
-  at QUEUE time and this is a promise about SEND time. Three ways an unsubscribed person could
-  still be emailed without this:
-
-    - a queued email waits days before /send-email drains it, and they unsubscribe in between
-    - the legacy senders (results, competition_announcement, update_scores_mid_round_tip) queue
-      rows without consulting any candidate query
-    - anything new that sends directly, which is what happened last time a rule lived in the
-      callers rather than at the exit
-
-  Recipient and email type come off the payload itself - `to` and the email_type tag - so no
-  caller has to pass anything, and a sender that forgets is not a hole. A payload with no
-  email_type tag is treated as transactional and always sent; that is the right default for
-  password resets and verification, and it means this can never silently swallow account mail.
-
-  Deliberately applied in test mode too. Test mode is for seeing what a send would do, and an
-  opted-out recipient is part of what it would do.
+  Checked here as well as in the candidate queries, because somebody can unsubscribe after being
+  queued. A payload with no email_type tag is transactional and always sent. Applies in test mode too.
   */
   const recipient = Array.isArray(emailData.to) ? emailData.to[0] : emailData.to;
   const emailType = emailData.tags?.find((t) => t.name === 'email_type')?.value || null;
@@ -138,24 +79,11 @@ const deliver = async (emailData, options = {}) => {
     return { suppressed: true, reason: 'opted_out' };
   }
 
+  /* We send from a noreply address, so replies need somewhere to go. The contact form sets its own. */
   /*
-  Everything goes out from a noreply address, so without this a reply lands nowhere - a player
-  answering "I can't see my fixtures" would get silence, and often not even a bounce. Set here
-  rather than in each template so no sender can forget it.
-
-  Only filled in when the caller has not set its own: the contact form deliberately replies to
-  the person who wrote in, not to us.
-  */
-  /*
-  No real email with a link to this machine (added 2026-11-29). A send from a local server builds
-  every button from the local .env - PLAYER_FRONTEND_URL=https://localhost:3000 - and the database
-  is production, so real players get the email and a link that only works on the sender's laptop.
-  It happened: a Round Over and game_complete batch went out from the local admin that way.
-
-  Judged on the email itself rather than on one env var, so it catches every base URL a template
-  uses. Test copies still go: they land with whoever is testing, where a localhost link works.
-  Returned in Resend's error shape, so readSendResult and every caller record it as a failed send
-  with this message, the same as a provider rejection.
+  No real email with a link to this machine (2026-11-29): a send from a local server once reached real
+  players with localhost links. Test copies still go. Returned in Resend's error shape, so callers
+  record a failure.
   */
   const LOCAL_LINK = /https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/?#"'\s]|$)/i;
   if (!testMode && LOCAL_LINK.test(`${emailData.html || ''}\n${emailData.text || ''}`)) {
@@ -169,11 +97,7 @@ const deliver = async (emailData, options = {}) => {
     emailData = { ...emailData, replyTo };
   }
 
-  /*
-  Subject is prefixed as well as the recipient swapped. Test copies of an email land in the same
-  inbox as real ones for whoever is testing, and without the marker there is no way to tell a
-  redirected send from a genuine one after the fact.
-  */
+  /* Marked in the subject, so a test copy can be told from a real one in the same inbox. */
   const payload = testMode
     ? { ...emailData, to: [testRecipient], subject: `[TEST] ${emailData.subject}` }
     : emailData;
@@ -188,31 +112,8 @@ const deliver = async (emailData, options = {}) => {
 /*
 One row on email_send_log per provider call, for the volume counter.
 
-WHY HERE AND NOT AT THE QUEUE. admin/get-email-volume counted email_queue rows with status='sent',
-which is every send that was QUEUED. Its own header listed what that misses: the transactional
-mail - password reset, verification, contact form, onboarding, Stripe confirmation - which is
-sent directly and never queued, and every [TEST] copy, which spends a provider send exactly like
-a real one. It called logging inside deliver() the right fix. That only became safe once deliver()
-was actually the single exit point; while five senders still called resend.emails.send directly,
-a counter here would have looked complete and quietly missed precisely the mail it was added for.
-
-WRITTEN AFTER THE CALL, deliberately, so the row records what the provider actually did rather
-than what we intended. The cost is that a process killed between the send and this insert
-undercounts by one. That is the right way round: an undercount of one is a smaller lie than a row
-claiming a send that never happened, which is the same argument emailSkip.js makes about status.
-
-SUPPRESSIONS ARE NOT LOGGED. deliver() returns before the provider call when a recipient has
-unsubscribed, so nothing was sent and no allowance was spent. This table means "we called the
-provider", and it has to keep meaning exactly that to be worth counting.
-
-RETENTION IS 90 DAYS, via scripts/prune-email-send-log.js on the crontab. Long enough to span the
-SES migration's dual-running phases, short enough that the table does not reach a gigabyte. For
-some mail - the Stripe confirmation, the contact form, onboarding - this row is the ONLY record
-that it was ever sent, so a longer window is the thing to extend if that ever matters.
-
-IT MUST NEVER BREAK A SEND. The email has already gone by the time this runs; throwing here would
-turn a delivered email into a caller-visible failure and, for a queued one, into a retry that
-sends it twice. Any error is logged and swallowed.
+Written after the call, so it records what happened. Never throws: the email has gone, and an error
+here could cause a second send. Pruned after 90 days by scripts/prune-email-send-log.js.
 */
 const recordSend = async ({ emailType, testMode, result }) => {
   try {
@@ -233,17 +134,12 @@ const recordSend = async ({ emailType, testMode, result }) => {
   }
 };
 
-/*
-Kept so the senders that already read as sendEmail(...) do not all have to change. New code
-should call deliver directly.
-*/
+/* Older senders use this name. New code should call deliver. */
 const sendEmail = async (emailData, options = {}) => deliver(emailData, options);
 
 /*
-Who operates the service. UK PECR requires marketing mail to identify the sender and give a
-valid address, and the same details are on every signed-out page for the same reason - see
-lmslocal-web/src/components/public/PublicFooter.tsx. Kept in step with that file by hand;
-there is no shared source between the server and the web app.
+UK PECR requires marketing mail to identify the sender. Keep in step with
+lmslocal-web/src/components/public/PublicFooter.tsx.
 */
 const COMPANY = {
   name: 'Noodev8 Ltd',
@@ -254,21 +150,12 @@ const COMPANY = {
 /**
  * The footer every email ends with: who we are, and how to stop receiving this.
  *
- * Shared rather than pasted into each template because it carries the legal identification -
- * fourteen copies would mean fourteen places to miss when the company details change, and the
- * one that got missed would be the one still sending.
- *
  * @param {string|null} unsubscribeUrl - omit for transactional mail, which is not unsubscribable
  * @returns {{html: string, text: string}}
  */
 /**
- * The note that goes above the footer on emails sent "as" the organiser.
- *
- * The FROM line reads "{organiser} via LMS Local", which is honest about who this is on behalf
- * of, but players read it as an email from their organiser personally and reply to it as such -
- * every reply lands in the platform's inbox, not the organiser's. Interim fix (2026-08-18) ahead
- * of a proper reply routing system: say plainly where a reply goes and where competition
- * questions actually belong.
+ * The note above the footer on emails sent "as" the organiser. Players reply to these thinking they
+ * reach the organiser, but replies come to us.
  *
  * @param {string} organizerName
  * @returns {{html: string, text: string}}
@@ -314,21 +201,11 @@ ${COMPANY.address}`;
 };
 
 /**
- * Normalise a Resend response into a result the callers can trust.
- *
- * Resend RESOLVES with { data: { id }, error } rather than throwing, so a rejected send looks
- * identical to a successful one unless `error` is checked explicitly. Every caller here used to
- * hardcode `success: true` on any resolved promise and read `result.id`, which does not exist —
- * the id lives at `result.data.id`. The effect was that bounced and rejected sends were recorded
- * as sent, with a null message id, and nobody could tell the difference afterwards.
+ * Turn a Resend response into a result callers can trust. Resend RESOLVES with an error rather than
+ * throwing, so a rejected send looks like a success unless error is checked. The id is at data.id.
  */
 const readSendResult = (result) => {
-  /*
-  deliver() refused to send because the recipient has unsubscribed. Neither a success nor a
-  failure: nothing went wrong, and nothing was sent. Callers that record an outcome must treat it
-  as its own thing - marking it sent would put a message id of null against an email nobody got,
-  and marking it failed would have the queue retry it forever against someone's explicit wish.
-  */
+  /* Unsubscribed: neither sent nor failed. Marked as failed, the queue would keep retrying it. */
   if (result?.suppressed) {
     return { success: false, suppressed: true, error: 'Recipient has unsubscribed from this email' };
   }
@@ -413,19 +290,7 @@ const sendVerificationEmail = async (email, token, displayName) => {
       LMS Local - Football competitions
     `;
 
-    /*
-    Through deliver() like everything else, so there is one exit point to repoint if we ever
-    leave Resend, and one place where the reply-to default is applied.
-
-    No email_type tag, deliberately: this is account mail, and deliver() treats an untagged
-    payload as transactional and never suppresses it. Somebody who has muted Game or Info still
-    has to be able to verify their address.
-
-    Note this sender takes no `options`, so test mode cannot reach it - unlike the catalog
-    senders, nothing can press "send me a test copy" of a verification email, because it is
-    triggered by the recipient signing up. Same for the other three account emails below. Do not
-    add an options parameter until something actually passes one.
-    */
+    /* No email_type tag: account mail must reach people who have muted everything else. */
     const result = await deliver({
       from: `${process.env.EMAIL_NAME} <${process.env.EMAIL_FROM}>`,
       to: [email],
@@ -656,10 +521,7 @@ const sendPaymentConfirmationEmail = async (email, displayName, planName, amount
   }
 };
 
-/*
-The LMS fixture list with the player's used teams struck through, as rows. Shared by the
-one-competition reminder and the LMS section of the bundled one, so the two cannot drift.
-*/
+/* Shared by the single and bundled reminders, so they cannot drift. */
 const lmsFixtureRowsHtml = (fixtures, teams_used) => fixtures.map((f, index) => {
       // Check if either team has been used already
       const homeTeamUsed = teams_used && teams_used.includes(f.home_team_short);
@@ -695,11 +557,7 @@ const ordinal = (n) => {
   return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'}`;
 };
 
-/*
-One competition's section of the bundled reminder, in its own game's words (docs/matchday.md §2:
-a Matchday section never says "pick"; an LMS section never says "predict" or "points"). A third
-game is a third section here, plus its finder in services/pickReminder.js.
-*/
+/* One competition's section, in its own game's words (docs/matchday.md §2). */
 const reminderSectionFor = (item, trackingId) => {
   const deadline = formatUkDateTime(item.lock_time);
   const fixtureRowStyle = (index, count) =>
@@ -795,10 +653,7 @@ ${url}`
   };
 };
 
-/*
-One competition's line in a reminder covering several: the game, the competition (linked to its
-own page) and the deadline, in that game's verb. No fixtures - the app has them.
-*/
+/* One competition's line in a reminder covering several. No fixtures: the app has them. */
 const reminderLineFor = (item, trackingId) => {
   const matchday = item.game_type === 'matchday';
   const url = `${process.env.PLAYER_FRONTEND_URL}/game/${item.competition_id}/${matchday ? 'coupon' : 'pick'}?email_id=${trackingId}`;
@@ -818,9 +673,7 @@ const reminderLineFor = (item, trackingId) => {
 };
 
 /**
- * The person-level reminder: one Matchday competition, or several competitions of either game,
- * in one email (services/pickReminder.js, docs/matchday.md §9.1). One competition gets its full
- * section; several get a line each and a button to the dashboard.
+ * The person-level reminder: one Matchday competition, or several of either game.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/pickReminder.js, with `items`
@@ -831,11 +684,8 @@ const buildBundledReminderEmail = (email, templateData) => {
   const single = items.length === 1;
 
   /*
-  ONE COMPETITION GETS THE FULL SECTION, MORE THAN ONE GET A LINE EACH (Andreas, 2026-11-26).
-  Someone in five competitions would otherwise get five fixture lists, about fifty lines of
-  matches the app already shows better. The email's job at that point is to say which
-  competitions need them and get them into the app, so it stays the same size however many there
-  are: one line per competition, each linking to its own page, and one button to the dashboard.
+  One competition gets the full section, more than one a line each (Andreas, 2026-11-26), so the email
+  stays short however many there are.
   */
   const sections = single
     ? [reminderSectionFor(items[0], email_tracking_id)]
@@ -858,10 +708,7 @@ const buildBundledReminderEmail = (email, templateData) => {
     : `<p style="color: #334155; font-size: 16px; margin: 0 0 24px 0; line-height: 1.5;">${introLine}</p>`;
   const introText = single ? '' : `${introLine}\n\n`;
 
-  /*
-  The organiser signs off only when there is one. With two organisers neither can sign the whole
-  email, so the reply note says "its organiser" instead of naming one.
-  */
+  /* With two organisers, neither can sign the whole email. */
   const organisers = Array.from(new Set(sections.map((sec) => sec.organiser)));
   const oneOrganiser = organisers.length === 1 ? organisers[0] : null;
   const signOffHtml = oneOrganiser ? `Good luck,<br>\n                ${oneOrganiser}` : 'Good luck';
@@ -957,22 +804,15 @@ ${footer.text}
  * @returns {Object} Result object with success status
  */
 /**
- * Build the pick reminder email without sending it.
- *
- * Split out from sendPickReminderEmail so the admin screen can show the operator exactly what
- * would go out. A preview rendered from a second copy of the markup would drift from the real
- * thing the first time either was edited, which makes the preview worse than none at all.
+ * Build the pick reminder without sending it. Separate from the send so the admin preview shows the
+ * real email.
  *
  * @param {string} email - recipient, shown in the plain-text footer
  * @param {object} templateData - as built by services/pickReminder.js
  * @returns {{subject: string, html: string, text: string, from: string, headers: object, tags: object[]}}
  */
 const buildPickReminderEmail = (email, templateData) => {
-  /*
-  Branch once, at the top (docs/matchday.md §3.2). Template data with `items` is the person-level
-  reminder: one Matchday competition, or more than one of either game. Without it - a person with
-  one LMS competition, or a row queued before 2026-11-26 - the email below is exactly what it was.
-  */
+  /* With items it is the person-level reminder; without, one LMS competition. */
   if (templateData.items) {
     return buildBundledReminderEmail(email, templateData);
   }
@@ -990,23 +830,14 @@ const buildPickReminderEmail = (email, templateData) => {
       competition_id,
       round_id,
       email_tracking_id,
-      /*
-      Built by services/pickReminder.js from the recipient's own token. Absent only if the
-      account somehow has no token, in which case the footer link and the headers are simply
-      omitted rather than rendering a link that would 404.
-      */
+      /* Absent only if the account has no token; the links are then left out. */
       unsubscribe
     } = templateData;
 
     const unsubscribeUrl = unsubscribe?.url || null;
     const footer = buildEmailFooter(unsubscribeUrl);
 
-    /*
-    Europe/London, not the server's clock. This used to call toLocaleDateString with no timeZone,
-    so on a UTC host it told players their round locked at 13:00 when it locked at 2pm - an hour
-    early, every summer. Every human-facing date goes through services/dateFormat.js for exactly
-    this reason.
-    */
+    /* Europe/London, never the server's clock, or summer deadlines are an hour out. */
     const formattedLockTime = formatUkDateTime(lock_time);
 
     // Build fixtures list HTML with teams used indicators
@@ -1129,11 +960,7 @@ ${footer.text}
       text: textContent,
       headers: {
         'X-Entity-Ref-ID': email_tracking_id, // For webhook correlation
-        /*
-        List-Unsubscribe drives the mail client's own unsubscribe button, which is what Gmail
-        and Yahoo have required of bulk senders since Feb 2024. The footer link serves the
-        person; this serves the client. Both, not either.
-        */
+        /* Gmail and Yahoo require this of bulk senders, as well as the footer link. */
         ...(unsubscribe?.headers || {})
       },
       tags: [
@@ -1165,15 +992,8 @@ const sendPickReminderEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build the Join LMS welcome without sending it.
- *
- * Outline row: All | Welcome | Join LMS. Sent once, when someone first has an LMS Local account.
- *
- * One template for both audiences, which is a decision rather than a shortcut. A person registers
- * either by joining someone's competition or by creating their own, and which door they came
- * through says little about what they will do next - a player who joins a pub competition often
- * runs the next one. So the email explains the game once and offers both doors, rather than
- * branching on a signal that goes stale within a week.
+ * Build the Join LMS welcome without sending it. One template for players and organisers: how somebody
+ * signed up says little about what they will do next.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/joinLms.js
@@ -1183,23 +1003,14 @@ const buildJoinLmsEmail = (email, templateData) => {
   const {
     user_display_name,
     email_tracking_id,
-    /*
-    Built by services/joinLms.js from the recipient's own token. Absent only if the account
-    somehow has no token, in which case the footer link and the headers are omitted rather than
-    rendering a link that would 404.
-    */
+    /* Absent only if the account has no token; the links are then left out. */
     unsubscribe
   } = templateData;
 
   const footer = buildEmailFooter(unsubscribe?.url || null);
 
   const base = process.env.PLAYER_FRONTEND_URL;
-  /*
-  The landing page, not /join - there is no bare /join page, only /join/[code], and linking to it
-  404s. The landing page carries a sticky "Got a code?" bar at the very top which takes the code
-  and forwards to /join/[code], and it works signed in or signed out, which a link out of an email
-  has to.
-  */
+  /* The landing page, which has the code box. There is no bare /join page. */
   const joinUrl = `${base}/?email_id=${email_tracking_id}`;
   const createUrl = `${base}/competition/create?email_id=${email_tracking_id}`;
   const howToPlayUrl = `${base}/help/how-to-play`;
@@ -1349,27 +1160,9 @@ const sendJoinLmsEmail = async (email, templateData, options = {}) => {
 /**
  * Build the empty-competition nudge without sending it.
  *
- * Outline row: Organiser | Info | Empty Competition. One per competition, ever, to the organiser
- * of one that has been set up for a week with nobody in it.
- *
- * IT ASKS, IT DOES NOT INSTRUCT. The first draft named the problem ("nobody has joined"), then
- * explained how to hand out a join code - poster, group chat, read it out - and closed by pointing
- * at everything they had left to do. Every line was true and the whole thing was patronising: it
- * told a person who had already set up a competition how to invite their own friends, and framed
- * a week of quiet as a failure needing correction. Andreas's read, 2026-08-18, and he was right.
- *
- * So it asks one question instead. We do not know why it is empty - they may have gone off the
- * idea, be waiting on somebody, or be stuck on something we could fix in a sentence - and the only
- * way to find out is to ask and make replying easy. No advice, because any we gave would be a
- * guess at which of those it is.
- *
- * NO JOIN CODE, deliberately, though template_data still carries it. Putting the code back in
- * would reintroduce the how-to-recruit framing that made the first version grate. The button goes
- * to the competition, where the code already is.
- *
- * deliver() sets replyTo to EMAIL_REPLY_TO on everything we send, so "reply to this email" is
- * true rather than a friendly-sounding dead end. If that variable is ever unset, this copy has to
- * change with it.
+ * It asks one question and gives no advice (Andreas, 2026-08-18): we do not know why it is empty, and
+ * explaining how to invite people was patronising. No join code, for the same reason. It invites a
+ * reply, so it relies on EMAIL_REPLY_TO being set.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/emptyComp.js
@@ -1493,10 +1286,8 @@ const sendEmptyCompEmail = async (email, templateData, options = {}) => {
 const joinNames = (names) => (names || []).join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 /**
- * The Matchday organiser emails - the round report and the nudge (services/organiserRound.js,
- * services/organiserNudge.js, docs/matchday.md §9.1). One builder for both: they share the "who
- * has still to predict" half and differ in the opening and in the report's summary of the last
- * round. In Matchday's words (§2), and with no guest section - Matchday has no guests (§6).
+ * The Matchday organiser emails, report and nudge. One builder, because they share the "who has still
+ * to predict" half. No guest section: Matchday has no guests.
  *
  * @param {string} email - recipient
  * @param {object} templateData - game_type 'matchday', from either service
@@ -1642,14 +1433,8 @@ ${footer.text}
 };
 
 /**
- * The "cannot pick this round" section of both LMS organiser emails (2026-12-13).
- *
- * On a short round - a cup weekend - a player whose unused teams are all sitting it out has
- * nothing to pick, and it is a missed pick (docs/allowed-teams.md §6). They are not in the
- * still-to-pick lists, so without this they would simply vanish from the email and the organiser
- * would wonder where they went. Last, and quiet: it is information, not a job.
- *
- * Template data queued before this existed has no cannot_pick, which renders as nothing.
+ * Players who cannot pick this round (docs/allowed-teams.md §6). Listed so the organiser does not
+ * wonder where they went. Older queued rows have no section, which renders as nothing.
  *
  * @param {{count: number, shown: string[], others: number}|undefined} section
  * @returns {{html: string, text: string}}
@@ -1687,24 +1472,8 @@ ${note}
 /**
  * Build the organiser nudge without sending it.
  *
- * Outline row: Organiser | Game | Organiser nudge. A round locks within three hours and too many
- * of this competition's players have not picked. Eligibility and the two thresholds live in
- * services/organiserNudge.js.
- *
- * TWO SECTIONS, GUESTS FIRST, and the order is the point of the email rather than a layout
- * choice. A guest has no login, so their pick is a job in the organiser's own dashboard - only
- * they can do it, it takes a minute, and it is certain to work. Chasing real players is slow,
- * happens off-platform and may come to nothing. Putting the certain, quick, exclusive action
- * first is what stops the email reading as a list of other people's failures.
- *
- * Either section is omitted when empty. A competition with only guests outstanding gets an email
- * that is purely a to-do list, which is correct - it is still the only warning anyone gets.
- *
- * THE "CORRECT AT" LINE IS NOT DECORATION. The number moves while the email is in flight: on the
- * afternoon this was written, fourteen players picked in the ninety minutes after the morning
- * reminder went out. An organiser who reads a bare count, chases a name off it and is told "I did
- * that an hour ago" stops trusting the email. Stamping the time makes the staleness ours to own
- * rather than theirs to discover.
+ * Guests come first: only the organiser can enter their picks, and it takes a minute. "Correct at"
+ * matters because players pick while the email is in flight.
  *
  * @param {string} email - recipient (the organiser)
  * @param {object} templateData - as built by services/organiserNudge.js
@@ -1875,25 +1644,8 @@ const sendOrganiserNudgeEmail = async (email, templateData, options = {}) => {
 /**
  * Build the organiser round report without sending it.
  *
- * Outline row: Organiser | Game | Organiser round report. One email per competition per round, to
- * the organiser: how the last round went, then who has still to pick in the open one. Eligibility
- * and the reasoning behind both halves live in services/organiserRound.js.
- *
- * IT IS WRITTEN TO BE FORWARDED, and that is the difference between this and every other template
- * here. The other organiser emails ask them to go and do something in the app; the summary half of
- * this one is a paragraph they can paste into a WhatsApp group as it stands. So it is
- * competition-wide throughout - no "your team", no "you are still in" - even though the organiser
- * is almost always playing too. Their own result is in the app, and mixing it in would spoil the
- * one block that travels.
- *
- * THE SUMMARY LEADS AND THE CHASE FOLLOWS, which is the opposite order to buildOrganiserNudgeEmail
- * above. That email is a last call three hours out, so it opens with the job. This one arrives a
- * day ahead as the week's report, and the deadline is already carried by the subject line - so
- * nothing urgent is lost by opening with the news, and the news is what gets it read.
- *
- * THE ALL-PICKED CASE IS A REAL BRANCH, not an empty section. "0 still to pick" as a heading over
- * nothing reads as a broken email; a competition where everybody is in is worth one line saying so
- * and no button.
+ * Written to be forwarded to a group chat, so it is about the whole competition and never the
+ * organiser's own result. The news leads; the subject already carries the deadline.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/organiserRound.js
@@ -1934,26 +1686,14 @@ const buildOrganiserRoundEmail = (email, templateData) => {
       ? `${section.shown.join(', ')} and ${section.others} ${section.others === 1 ? 'other' : 'others'}`
       : section.shown.join(', ');
 
-  /*
-  The tail of a summary line: the names, joined onto the count in a way that stays honest about
-  whether they are all of them. The count is always exact and the names are capped at
-  SAMPLE_SIZE, so "3 are out - Hal, Ines, Jo" and "12 still in, including Amy, Barry ..." are
-  two different sentences and the template must not print the first when it means the second.
-
-  Empty when there are no names at all, which is the zero case and also the guard against
-  string_agg returning null.
-  */
+  /* The names after a count. Says "including" when they are only a sample. */
   const namesTail = (count, sample) => {
     if (!sample) return '.';
     return count > organiserRoundSampleSize ? `, including ${sample}.` : ` — ${sample}.`;
   };
 
   const outCount = last_round ? last_round.out_count : 0;
-  /*
-  player_count, not a survivors count of its own: the people still in after the last round and the
-  people in the open round are the same set, because nothing eliminates anybody between a round
-  being processed and the next one locking. services/organiserRound.js has the full note.
-  */
+  /* The same set of people: nobody goes out between a round being processed and the next one locking. */
   const survivorCount = player_count;
 
   // "0 players are out" is arithmetic; "nobody went out" is the news. A round where everybody
@@ -2138,18 +1878,8 @@ const sendOrganiserRoundEmail = async (email, templateData, options = {}) => {
 /**
  * Build the join-blocked email without sending it.
  *
- * Outline row: Organiser | Info | Join Blocked. A real player tried to join and was turned away
- * because the organiser is at the free limit with no credits. Eligibility, and the four rules
- * stopping this being sent repeatedly, live in services/joinBlocked.js.
- *
- * IT LEADS WITH THE DEMAND, NOT THE BILL. The event is that somebody wanted into their
- * competition - that is good news about a thing they built, and it happens to cost a credit to
- * act on. Opening with the balance would make it a dunning letter about a product they are using
- * successfully.
- *
- * NO NUMBER IS PRESENTED AS EXACT. services/joinBlock.js collapses repeat attempts inside ten
- * minutes and never sees anyone who heard "it's full" from a friend and did not open the link, so
- * the count is a floor. "At least" is doing real work in that sentence, not hedging.
+ * Leads with the demand, not the bill: somebody wanting to join is good news. Says "at least", because
+ * the count misses anyone who never opened the link.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/joinBlocked.js
@@ -2169,12 +1899,7 @@ const buildJoinBlockedEmail = (email, templateData) => {
 
   const footer = buildEmailFooter(unsubscribe?.url || null);
 
-  /*
-  Where their credits actually are. Carried inline by services/joinBlocked.js because this email
-  is for the organiser who does not open the dashboard, and a breakdown behind a link is one they
-  will not see. Guarded because older queued rows predate the field - a backlog drained after this
-  ships must still render.
-  */
+  /* Guarded because older queued rows do not have it. */
   const usage = Array.isArray(place_usage) ? place_usage : [];
   const usageRowsHtml = usage.map(row => `
               <tr>
@@ -2341,12 +2066,8 @@ const sendJoinBlockedEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build the Created Comp email without sending it.
- *
- * Outline row: Organiser | Welcome | Created Comp. One per competition, to whoever set it up.
- *
- * The organiser saw a confirmation on screen seconds ago, so this is not that. It is the thing
- * they forward: the code and the join link, big enough to read out loud in a pub.
+ * Build the Created Comp email without sending it. It is meant to be forwarded, so the code and join
+ * link are the content.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/createdComp.js
@@ -2374,14 +2095,8 @@ const buildCreatedCompEmail = (email, templateData) => {
   const manageUrl = `${base}/game/${competition_id}?email_id=${email_tracking_id}`;
 
   /*
-  Three shapes, and which one applies is decided by whether round 1 exists yet - see
-  docs/competition-start.md.
-
-  1. Round 1 exists (the normal case now): lead with the date. The organiser picked it minutes
-     ago on the create screen, and this is the copy of it they can find a week later. It carries
-     the join deadline because that is the same moment and nothing else tells them.
-  2. Fixture service, no round: the old copy. Still correct for a competition waiting on Ready.
-  3. Organiser-managed, no round: nothing. No button to press and no date to give.
+  Round 1 exists: lead with its date, which is also when joining closes. Fixture service with no round
+  yet: explain Ready. Organiser-managed with no round: nothing to say.
   */
   const startsHtml = starts_at ? `
             <div style="background: #f1f5f9; border-left: 4px solid #475569; padding: 20px; margin: 0 0 30px 0;">
@@ -2543,14 +2258,7 @@ const sendCreatedCompEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build the Share reminder without sending it.
- *
- * Outline row: Organiser | Game | Share reminder. Goes to an organiser whose round 1 is about to
- * lock - which is also when joining closes, and that is the fact the whole email exists to carry.
- *
- * The copy branches on how many players are in, because the two situations want different things
- * said: a competition with nobody in it is about to start empty, and one with a dozen is simply
- * closing its doors.
+ * Build the Share reminder without sending it. The copy differs for an empty competition.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/shareReminder.js
@@ -2574,10 +2282,7 @@ const buildShareReminderEmail = (email, templateData) => {
   const manageUrl = `${base}/game/${competition_id}?email_id=${email_tracking_id}`;
   const deadline = formatUkDateTime(starts_at);
 
-  /*
-  Two players is the boundary, not one: the organiser's own playing row counts in player_count, so
-  a competition with only them in it reads as 1 and is still empty in every sense that matters.
-  */
+  /* Two, because the organiser's own row counts. */
   const empty = player_count < 2;
 
   const headline = empty
@@ -2699,14 +2404,8 @@ const sendShareReminderEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build the Game Start reminder without sending it.
- *
- * Outline row: Organiser | Game | Game Start reminder. Goes to an organiser whose competition
- * could start today - a round is staged and waiting - but who has never pressed Ready.
- *
- * The whole email hangs on one button, so it says what pressing it does and when the round would
- * be. services/gameStartReminder.js guarantees the offer is real: nobody receives this unless
- * pressing Ready right now would actually produce a round.
+ * Build the Game Start reminder without sending it. It hangs on one button, so it says what pressing
+ * it does.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/gameStartReminder.js
@@ -2737,11 +2436,7 @@ const buildGameStartReminderEmail = (email, templateData) => {
       })
     : null;
 
-  /*
-  An organiser with nobody signed up has a different problem from one with a competition full of
-  people waiting on them, and telling the first to press Ready would start a competition with no
-  players in it. Same email, one honest line either way.
-  */
+  /* With nobody signed up, pressing Ready would start a competition with no players. */
   const playersLine = player_count === 0
     ? 'Nobody has joined yet, so it may be worth sharing your code first - the code is below.'
     : `${player_count} player${player_count === 1 ? ' has' : 's have'} joined and ${player_count === 1 ? 'is' : 'are'} waiting on you.`;
@@ -2869,14 +2564,7 @@ const sendGameStartReminderEmail = async (email, templateData, options = {}) => 
 };
 
 /**
- * Build the Fixture reminder without sending it.
- *
- * Outline row: Organiser | Game | Fixture reminder. Goes to an organiser who supplies their own
- * fixtures, whose last round is settled, and who has not put the next one up.
- *
- * The tone is the difference between this and the game start reminder. That one chases a
- * competition nobody is waiting on yet; this one has players sitting on a finished round with
- * nothing to pick, so it says how many, and it says what the next round is by number.
+ * Build the Fixture reminder without sending it. Players are waiting, so it says how many.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/fixtureReminder.js
@@ -3029,14 +2717,8 @@ const sendFixtureReminderEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build the Result reminder without sending it.
- *
- * Outline row: Organiser | Game | Result reminder. Goes to an organiser whose latest round has
- * been played and not settled - the competition is frozen until they act.
- *
- * The copy branches on how far they got. An organiser who has typed every result and not pressed
- * Process is one button from done, and telling them to "add your results" would read as if we had
- * not looked. See services/resultReminder.js for where awaiting_processing comes from.
+ * Build the Result reminder without sending it. Differs when every result is entered but not
+ * processed, because that organiser is one button from done.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/resultReminder.js
@@ -3206,17 +2888,14 @@ const sendResultReminderEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build a Matchday Game Complete email (services/gameComplete.js, docs/matchday.md §5.3).
- *
- * In Matchday's words (§2): points, the table, the win. A tie at the top is a SHARED WIN with every
- * name, never LMS's "no winner" - that is what the tie-break rule says happens.
+ * Build a Matchday Game Complete email. A tie at the top is a SHARED WIN with every name, never "no
+ * winner" (docs/matchday.md §5.3).
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/gameComplete.js, game_type 'matchday'
  */
 /**
- * A Matchday Game Complete's headline and the sentence under it. Shared with the push that goes
- * with the email (services/gameComplete.js pushFor) - the email's wording is the master.
+ * Shared with the push, so the two cannot drift.
  *
  * @param {object} d - Matchday Game Complete template data
  * @returns {{headline: string, body: string}}
@@ -3363,26 +3042,16 @@ ${footer.text}
 };
 
 /**
- * Build the Game Complete email without sending it.
- *
- * Outline row: Player | Game | Game complete. Goes to everyone who took part once a competition
- * has finished - winners and eliminated alike.
- *
- * Three endings, not one: a winner, a share, or nobody left. The last is real rather than
- * defensive - a competition can eliminate its whole remaining field in a single round - and it is
- * the reason this template does not simply congratulate somebody. See services/gameComplete.js.
+ * Build the Game Complete email without sending it. It may have no winner: a whole field can go out
+ * in one round.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/gameComplete.js
  * @returns {{subject: string, html: string, text: string, from: string, headers: object, tags: object[]}}
  */
 /**
- * An LMS Game Complete's headline and the line under it, by ending. Shared with the push that goes
- * with the email (services/gameComplete.js pushFor) - the email's wording is the master.
- *
- * Written out rather than assembled from fragments because "you won" and "nobody won" are different
- * sentences, not one sentence with a variable in it, and the shared case has to work for the winner
- * and for everyone else.
+ * Shared with the push, so the two cannot drift. Written out in full, because "you won" and "nobody
+ * won" are different sentences.
  *
  * @param {object} d - LMS Game Complete template data
  * @returns {{headline: string, outcomeLine: string}}
@@ -3397,11 +3066,7 @@ const lmsGameCompleteLines = (d) => {
         : `${winner_names} is the last one standing in ${competition_name}, out of ${player_count} ${player_count === 1 ? 'player' : 'players'}.`
     };
   }
-  /*
-  ONE message for a draw, whatever the survivor count and whoever is reading. Nobody is named and
-  no win is awarded: the competition ended without settling one, and what that means - split,
-  play-off, nothing at all - is the organiser's to decide, not ours to announce.
-  */
+  /* One message for any draw. What it means is the organiser's to decide, not ours to announce. */
   return {
     headline: 'No winner this time',
     outcomeLine: `Everybody still standing went out in the same round, so ${competition_name} finishes without a winner.`
@@ -3432,12 +3097,7 @@ const buildGameCompleteEmail = (email, templateData) => {
 
   const { headline, outcomeLine } = lmsGameCompleteLines(templateData);
 
-  /*
-  How far this reader got, and nothing else. Someone knocked out in round 2 of nine cares about
-  their own run before the competition's total, so an eliminated player is told the round they
-  went out in and a survivor gets the length of the competition. No sign-off either way: it is
-  over, but we are not in a position to promise another one yet.
-  */
+  /* An eliminated player gets the round they went out in; a survivor gets the competition's length. */
   let roundsLine = '';
   if (eliminated_round && rounds_played) {
     roundsLine = `You went out in round ${eliminated_round} of ${rounds_played}.`;
@@ -3552,21 +3212,13 @@ const sendGameCompleteEmail = async (email, templateData, options = {}) => {
   }
 };
 
-/*
-The deadline for the next round, or null once it has gone. Derived at send time, as in
-buildRoundOverEmail: a row queued before lock and drained after must not name a passed deadline.
-*/
+/* Null once passed. Worked out at send time, because a row can be queued before lock and sent after. */
 const openDeadline = (deadline) =>
   deadline && new Date(deadline) > new Date() ? deadline : null;
 
-/*
-One Matchday competition's Round Over, in Matchday's words (docs/matchday.md §2: points, the
-table, predictions - never pick, survive or out). The same three blocks as LMS's: my round, where
-everybody stands, what happens next.
-*/
+/* One Matchday competition's Round Over, in Matchday's words (docs/matchday.md §2). */
 /**
- * A Matchday Round Over's opening sentence: this player's round. Shared with the push that goes
- * with the email (services/roundOver.js pushFor) - the email's wording is the master.
+ * Shared with the push, so the two cannot drift.
  *
  * @param {object} item - one Matchday item (services/roundOver.js matchdayItemData)
  * @returns {string}
@@ -3655,11 +3307,7 @@ ${actionUrl}`
   };
 };
 
-/*
-One competition's line in a Round Over covering several: the game, the competition, what the round
-did to this player and, while it is open, the next deadline. Linked to where they act next - the
-pick or predictions page while they can, the standings or table otherwise.
-*/
+/* One competition's line in a Round Over covering several, linked to where the player acts next. */
 const roundOverLineFor = (item, trackingId) => {
   const base = `${process.env.PLAYER_FRONTEND_URL}/game/${item.competition_id}`;
   const open = openDeadline(item.next_deadline);
@@ -3708,9 +3356,7 @@ const roundOverLineFor = (item, trackingId) => {
 };
 
 /**
- * The person-level Round Over (services/roundOver.js, docs/matchday.md §9.1): one Matchday
- * competition in full, or a line per competition and a button to the dashboard when there is more
- * than one - the same rule as the pick reminder, for the same reason.
+ * The person-level Round Over: one Matchday competition in full, or a line per competition.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/roundOver.js, with `items`
@@ -3810,27 +3456,15 @@ ${footer.text}
 };
 
 /**
- * Build the Round Over email without sending it.
- *
- * Outline row: Player | Game | Round Over. The weekly email, sent only once the next round's
- * fixtures exist - see services/roundOver.js for why that is the whole design.
- *
- * Three blocks, in the order a player cares about them: what happened to ME, what happened to
- * everyone else, and what I do next. The last block is either the next round or the ending; a
- * competition cannot be both.
+ * Build the Round Over email without sending it. In the order a player cares: me, everyone else, what
+ * I do next.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/roundOver.js
  * @returns {{subject: string, html: string, text: string, from: string, headers: object, tags: object[]}}
  */
 /**
- * An LMS Round Over's first block: the recipient's own round, in one sentence. Its own function
- * because the push that goes with the email (services/roundOver.js pushFor) leads with the same
- * sentence, and the email's wording is the master - one copy, so the two cannot drift.
- *
- * Four outcomes, and they are not the same sentence with a word swapped: surviving on a lost life
- * is good news and bad news at once, and a missed pick needs naming as a missed pick rather than
- * dressed up as a defeat.
+ * The recipient's own round in one sentence. Shared with the push, so the two cannot drift.
  *
  * @param {object} d - LMS Round Over template data (services/roundOver.js lmsTemplateData)
  * @returns {string}
@@ -3866,11 +3500,7 @@ const lmsRoundOverResultLine = (d) => {
 };
 
 const buildRoundOverEmail = (email, templateData) => {
-  /*
-  Branch once, at the top (docs/matchday.md §3.2). Template data with `items` is the person-level
-  Round Over: one Matchday competition, or more than one of either game. Without it - one LMS
-  competition, or a row queued before 2026-11-26 - the email below is exactly what it was.
-  */
+  /* With items it is the person-level email; without, one LMS competition. */
   if (templateData.items) {
     return buildBundledRoundOverEmail(email, templateData);
   }
@@ -3902,12 +3532,7 @@ const buildRoundOverEmail = (email, templateData) => {
 
   const footer = buildEmailFooter(unsubscribe?.url || null);
 
-  /*
-  Block 1 - the recipient's own round, which is the only part of this email they are guaranteed to
-  read. Four outcomes, and they are not the same sentence with a word swapped: surviving on a lost
-  life is good news and bad news at once, and a missed pick needs naming as a missed pick rather
-  than dressed up as a defeat.
-  */
+  /* Block 1: the recipient's own round. */
   const yourResult = lmsRoundOverResultLine(templateData);
 
   // Block 2 - the round at large. Counts exact, names sampled; see SAMPLE_SIZE in roundOver.js.
@@ -3920,42 +3545,20 @@ const buildRoundOverEmail = (email, templateData) => {
     roundLines.push(`Still standing: ${survivors_sample}${survivors_count > 5 ? ' and others' : ''}.`);
   }
 
-  /*
-  Block 3 - what happens next, which is either the next round or the ending. The deadline is the
-  next round's lock time and is the single most actionable line in the email, so it is stated in
-  full rather than as "soon".
-  */
+  /* Block 3: what happens next. The deadline is stated in full. */
   const deadlineText = next_deadline
     ? formatUk(next_deadline, {
         weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'
       })
     : null;
 
-  /*
-  HAS THE NEXT ROUND ALREADY LOCKED? Derived here, at send time, rather than carried on
-  template_data - the row is queued by one operator press and drained by another, so a flag baked
-  in at queue time would say "open" about a round that kicked off in between.
-
-  services/roundOver.js will not select anybody once the next round has locked - no exemptions since
-  2026-09-12 - so this covers the window between the two presses only. That window is real: a row
-  queued at lunchtime on a Saturday and drained after three o'clock would otherwise name a deadline
-  that has gone and offer a pick button that no longer works, which is the exact thing the
-  candidate rule exists to prevent.
-  */
+  /* Worked out at send time: a row can be queued before the round locks and sent after. */
   const nextRoundLocked = next_deadline ? new Date(next_deadline) <= new Date() : false;
 
-  /*
-  Is the round below still the reader's to enter? Everything actionable hangs off this rather than
-  off `survived` alone - a surviving organiser after lock is in the same position as somebody
-  knocked out, as far as this email is allowed to ask of them.
-  */
+  /* Everything actionable hangs off this, not off survived alone. */
   const canStillPick = survived && !competition_complete && !nextRoundLocked;
 
-  /*
-  The next round's matches are for people who have to pick from them. Someone knocked out - or
-  anybody reading after lock - is being shown a list they cannot use, under a deadline that is not
-  theirs, so they get the heading and nothing else.
-  */
+  /* Only for people who can still pick from them. */
   const fixtureLines = canStillPick
     ? (next_fixtures || []).map((f) => `${f.home} v ${f.away}`)
     : [];
@@ -3974,11 +3577,7 @@ const buildRoundOverEmail = (email, templateData) => {
     }
   } else {
     nextHeading = `Round ${next_round_number}`;
-    /*
-    "Picks close" is a deadline the reader can act on. It is not one for somebody already out, nor
-    for anybody reading after the round locked, so both are told the round is running and left to
-    watch it. Stating a deadline that has passed is the one thing worse than stating none.
-    */
+    /* Never state a deadline the reader cannot act on. */
     nextBody = !canStillPick
       ? `Round ${next_round_number} is under way.`
       : deadlineText
@@ -3987,33 +3586,12 @@ const buildRoundOverEmail = (email, templateData) => {
   }
 
   /*
-  Block 4 - the organiser's own block, and the reason there is no separate organiser email.
-
-  Every organiser plays in their own competition, so they are already a recipient here. A second
-  email would have been 80% the same words, and worse: magic send (services/emailQuiet.js) kills
-  whichever of two emails to one person comes second inside 48 hours, so which one they actually
-  got would have been decided by whichever button the operator pressed first. A block on the email
-  they were always getting has no race in it.
-
-  It does NOT list who has yet to pick. The organiser has the Round Progress card on the
-  competition page for that - "N of M picked", and the names behind it - and it is live, where an
-  emailed list is stale the moment somebody picks. They also have their own WhatsApp group and
-  will chase in their own way; this email's job is only to tell them the round has moved.
-
-  Shown to an organiser who is OUT as well as one still in. Being knocked out does not stop them
-  running the competition, and they are the one person who still needs the link.
-
-  Suppressed on a finished competition: there is no round to chase and nothing to make progress
-  on. That branch is currently unreachable anyway - see competition_complete above - but it would
-  be the wrong words if it ever fires.
+  Block 4: the organiser's block. In this email because a second one would be lost to the quiet period.
+  Shown to an organiser who is out, who still runs the competition. Does not list who has yet to pick:
+  that would be stale on arrival, and the competition page has it live.
   */
   const organiserBlock = is_organiser && !competition_complete;
-  /*
-  "Open" and "under way" are different jobs. Before lock the organiser is being pointed at who has
-  yet to pick, which is something they can still chase. After lock there is nobody left to chase -
-  the picks are in or they are not - so the same sentence would be a false statement about their
-  own competition, which is the one thing an organiser will notice.
-  */
+  /* After lock there is nobody left to chase. */
   const organiserLine = nextRoundLocked
     ? `Round ${next_round_number} is under way for your ${survivors_count} ${survivors_count === 1 ? 'player' : 'players'}. You can see how they picked on the competition page.`
     : `Round ${next_round_number} is open for your ${survivors_count} ${survivors_count === 1 ? 'player' : 'players'}. You can see who has picked and who has not on the competition page.`;
@@ -4174,14 +3752,7 @@ const sendRoundOverEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build any hint email without sending it.
- *
- * Outline rows: Organiser | Info | Hint - *. ONE builder for every hint, not one per hint - the
- * hints differ only in their words, and those live in services/hints.js where the list is edited.
- * A new hint is an entry there and needs nothing here.
- *
- * The copy arrives already resolved on templateData (heading, body, cta), stored at queue time, so
- * a queued hint renders as it was written even if the list changes before it is sent.
+ * Build any hint email without sending it. The words come from services/hints.js, stored when queued.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/hints.js
@@ -4304,12 +3875,7 @@ const sendHintEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Escape text destined for an HTML email.
- *
- * Every other template here interpolates values that came from our own database - team names,
- * round numbers - and escaping them would be noise. A broadcast interpolates a sentence somebody
- * typed into a form, so an unescaped `<` is at best a mangled email and at worst markup the
- * operator did not intend to send.
+ * Escape text destined for an HTML email. Needed for broadcasts, whose text is typed by hand.
  */
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -4320,15 +3886,8 @@ const escapeHtml = (value) =>
     .replace(/'/g, '&#39;');
 
 /**
- * Build an admin broadcast without sending it.
- *
- * Outline row: All | Info | Broadcast from Admin. The operator writes the subject and the message;
- * everything else is the usual chrome plus the unsubscribe footer, which matters more here than
- * anywhere else - this is the one email nobody asked for.
- *
- * Blank lines become paragraphs and single newlines become line breaks, so a message typed into a
- * textarea arrives looking like what was typed. There is no other formatting: no markdown, no
- * HTML pass-through. See escapeHtml.
+ * Build an admin broadcast without sending it. Blank lines become paragraphs and newlines become line
+ * breaks; there is no other formatting.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/broadcast.js
@@ -4431,8 +3990,7 @@ const sendBroadcastEmail = async (email, templateData, options = {}) => {
 };
 
 /**
- * Build a Matchday welcome (services/joinComp.js, docs/matchday.md §9.1). How the game works, in
- * Matchday's words (§2), then the first deadline if a round is open.
+ * Build a Matchday welcome: how the game works, then the first deadline if a round is open.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/joinComp.js, game_type 'matchday'
@@ -4568,15 +4126,7 @@ ${footer.text}
 };
 
 /**
- * Build the Join Comp welcome without sending it.
- *
- * Outline row: Player | Welcome | Join Comp. One per membership, when someone joins a competition.
- *
- * Content carried over from the sender this replaces - the rules of the competition they have
- * actually joined, which vary by competition, plus the next deadline if a round is open. What it
- * gains is the unsubscribe footer and headers every comms email now needs, and a send that goes
- * through deliver(): the old one called resend.emails.send directly, so test mode never applied
- * to it.
+ * Build the Join Comp welcome without sending it. Rules vary by competition, so it states this one's.
  *
  * @param {string} email - recipient
  * @param {object} templateData - as built by services/joinComp.js
@@ -4622,10 +4172,7 @@ const buildWelcomeCompetitionEmail = (email, templateData) => {
     nextRoundText = `\nRound ${next_round_number} is open. Make your pick before ${formattedDate}.\n`;
   }
 
-  /*
-  0 lives is the knockout format and is the common setting, but "you start with 0 lives" reads as
-  a bug rather than a rule. Say what it means instead.
-  */
+  /* "You start with 0 lives" reads as a bug, so say what it means. */
   const livesLine = lives_per_player === 0
     ? 'One wrong pick and you are out - there are no second chances in this one'
     : `You start with <strong>${lives_per_player} ${lives_per_player === 1 ? 'life' : 'lives'}</strong>, so a wrong pick does not end it straight away`;
@@ -5289,9 +4836,7 @@ const sendContactMessage = async (message) => {
 };
 
 module.exports = {
-  // Exported for one-off sends run as scripts (e.g. inviting past players to a new competition),
-  // so they still pass the opt-out check and go through the one exit. App code keeps using the
-  // catalog pipeline.
+  // Exported for one-off scripts, so they still pass the opt-out check. App code uses the catalog.
   deliver,
   sendVerificationEmail,
   sendPasswordResetEmail,

@@ -2,33 +2,11 @@
 =======================================================================================================================================
 Email Push Service
 =======================================================================================================================================
-Purpose: Send a push notification WITH an email, to people who have the app. An add-on to the email,
-         never a channel of its own.
+Purpose: Sends a push WITH an email, to people who have the app. See docs/mobile-notifications.md §1.
 
-THE RULE (Andreas, 2026-11-27): the email decides everything. Who qualifies, when, and what they are
-told all come from the email's own service - its findCandidates and the template data it built for
-the send. A push goes to someone only when their email was actually sent in this run, and only if
-they have a registered device. If the email is not sent - held by the 48-hour quiet period, failed,
-opted out, never a candidate - neither is the push. So a push is never more frequent than its email,
-and the email's once-per-round guards cover it without a second set.
-
-It replaced a separate queue (mobile_notification_queue filled by the fixture routes and drained by
-a 5-minute cron, /process-mobile-notifications) that had its own triggers, its own 24-hour window
-and no opt-out or archived checks. That cron was never scheduled; 7 pushes went out in its life.
-docs/mobile-notifications.md §1 has the before and after.
-
-An email takes part by carrying `push` on its catalog entry (services/emailCatalog.js): a function
-from the email's template data to the notification: pick_reminder, results (Round Over) and
-game_complete. Organiser emails never do - the app is player-only, so a tap would have nowhere to go.
-
-WHEN IS ALSO THE EMAIL'S. Nothing here looks at the clock. Today every send is pressed by hand on the
-admin screen, and services/emailSweep.js only pushes when its caller asks - the admin route does,
-scripts/email-sweep.js does not - so the cron cannot start sending pushes at 07:15 by accident.
-Choosing a push-friendly time is a decision for when the cron is switched on.
-
-mobile_notification_queue IS NOW THE RECORD of pushes sent: one row per person per push, 'sent' or
-'failed'. Nothing is ever 'pending' in it any more. The name is historical; renaming the table is a
-migration for a word.
+The email decides everything (Andreas, 2026-11-27): a push goes only to someone whose email was
+sent in this run, so it needs no rules, guards or opt-out of its own. Player emails only, because
+the app is player-only. mobile_notification_queue is now just the record of pushes sent.
 =======================================================================================================================================
 */
 
@@ -39,10 +17,8 @@ const { typeFor } = require('./emailCatalog');
 /**
  * Each person's devices, as a Map of user_id -> [token].
  *
- * A TOKEN BELONGS TO WHOEVER REGISTERED IT LAST. One phone has one token, and signing out does not
- * remove it - so a phone handed from one account to another carries the same token under both
- * user_ids (two such tokens on 2026-11-27). Sending by user_id alone would deliver one player's
- * reminder to whoever is now signed in on that phone. Only the latest registration counts.
+ * A token belongs to whoever registered it LAST: signing out does not remove it, so a shared phone
+ * would otherwise get another player's push.
  *
  * @param {number[]} userIds
  * @returns {Promise<Map<number, string[]>>}
@@ -82,10 +58,9 @@ async function usersWithApp(userIds) {
 }
 
 /**
- * Push to everyone whose email was just sent. Called once, after the send loop.
+ * Push to everyone whose email was just sent.
  *
- * Never throws. The emails have already gone; a push failure is reported in the counts and the
- * server log, and must not turn a successful send into an error on the operator's screen.
+ * Never throws: a push failure must not turn a successful send into an error.
  *
  * @param {object} entry - the catalog entry, carrying `push(templateData)`
  * @param {Array<{candidate: object, templateData: object}>} emailed - sent in this run
@@ -124,10 +99,7 @@ async function pushWithEmails(entry, emailed) {
 
     const deadTokens = messages.filter((m, i) => results[i]?.dead).map((m) => m.token);
 
-    /*
-    One row per person, not per device: the record answers "did this player get the push", which is
-    the question the email history answers for the email. One insert for the lot.
-    */
+    /* One row per person, not per device: the record answers "did this player get the push". */
     await query(`
       INSERT INTO mobile_notification_queue
         (user_id, type, competition_id, round_id, round_number, status, created_at, sent_at)
@@ -142,10 +114,7 @@ async function pushWithEmails(entry, emailed) {
       sentFlags.map((ok) => (ok ? 'sent' : 'failed'))
     ]);
 
-    /*
-    Firebase has told us these will never be accepted again - the app was uninstalled or its data
-    cleared. Left in place they would count as "has the app" on the admin screen forever.
-    */
+    /* Firebase says these are dead. Left in place they would count as "has the app" forever. */
     if (deadTokens.length > 0) {
       await query(`DELETE FROM device_tokens WHERE fcm_token = ANY($1::text[])`, [deadTokens]);
     }
@@ -159,10 +128,7 @@ async function pushWithEmails(entry, emailed) {
 }
 
 /**
- * Test mode: the push the first candidate would get, sent to the operator's own phone instead.
- *
- * Writes nothing - no record row, no token cleanup - for the same reason a test email queues
- * nothing (services/emailSweep.js sendTest): test mode must leave no trace on anyone's eligibility.
+ * The push the first candidate would get, sent to the operator's own phone. Writes nothing.
  *
  * @param {object} entry - the catalog entry
  * @param {object} templateData - built for the sample candidate
@@ -181,11 +147,7 @@ async function sendTestPush(entry, templateData, userId) {
       token, type: push.type, title: push.title, body: push.body, data: push.data
     })));
 
-    /*
-    Say WHY a device failed, not just how many. "Sent to 0 of 4" with no reason is what this
-    returned when the server had no Firebase key - indistinguishable from four dead phones. The
-    reasons are collapsed to their distinct values: four copies of one sentence is noise.
-    */
+    /* Say why a device failed: a missing Firebase key otherwise looks like dead phones. */
     const sent = results.filter((r) => r.success).length;
     const reasons = [...new Set(results.filter((r) => !r.success).map((r) => (r.dead ? 'no longer registered' : r.error)))];
     return { devices: userTokens.length, sent, ...(reasons.length ? { reasons } : {}) };

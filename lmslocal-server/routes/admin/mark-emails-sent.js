@@ -3,26 +3,11 @@
 API Route: admin/mark-emails-sent
 =======================================================================================================================================
 Method: POST
-Purpose: Mark people who qualify for an email as dealt with, WITHOUT sending them anything. Drives
-         the "Mark as sent" actions on the admin Emails screen.
+Purpose: Marks people who qualify for an email as dealt with, WITHOUT sending anything.
 
-The mechanism is services/emailSkip.js - a row on email_queue with status 'skipped', which every
-once-ever guard already excludes because none of them condition on status. Nothing is emailed and
-no email_tracking row is opened.
-
-Two grains, and they are guarded differently:
-
-  BULK       no `recipients` - everyone currently waiting at this scope. expected_count is
-             REQUIRED and must match a fresh count, or the request is refused with COUNT_CHANGED.
-             This is the one that can touch dozens of people, so it carries the same guard as a
-             live send: the number the operator was looking at has to still be the number.
-
-  SELECTED   `recipients` given - only those, matched on user_id AND competition_id. The explicit
-             list is its own confirmation, so expected_count is not required.
-
-A candidate is identified by the PAIR, not by user_id alone. Scan a scoped email across every
-competition and the same person legitimately appears twice - once per competition they joined -
-and marking on user_id would silently take out the row the operator did not tick.
+Bulk (no recipients): expected_count is required and must still be right, or COUNT_CHANGED.
+Selected (recipients given): matched on user_id AND competition_id, because one person can be
+waiting once per competition.
 =======================================================================================================================================
 Request Payload:
 {
@@ -134,12 +119,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
         });
       }
     } else {
-      /*
-      Bulk. The count is the guard: somebody joining between the preview and the press is normal,
-      but an action bigger than the one reviewed is not. Same rule as a live send and as
-      broadcast.js, and for the same reason - "I thought it was about thirty people" is only
-      preventable in advance.
-      */
+      /* An action bigger than the one the operator reviewed must not go through. */
       if (!Number.isInteger(expected_count)) {
         return res.json({
           return_code: 'VALIDATION_ERROR',

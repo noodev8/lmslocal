@@ -2,30 +2,14 @@
 =======================================================================================================================================
 Email Preference Service
 =======================================================================================================================================
-Purpose: The one definition of what a person has opted out of, and the one place that decides
-         whether a given email may be sent to them.
+Purpose: The one definition of what a person has opted out of.
 
-Preferences are grouped by CONSUMER x SECTION from the outline - the OUTLINE array behind the
-admin Emails screen (lmslocal-admin/src/app/dashboard/emails/page.tsx) - not by individual email.
-What someone switches off is "organiser tips" or "game emails", never "Round Over specifically" -
-so the group is the unit, and the group key is what email_preference.email_type holds.
-
-Section alone would have been simpler but wrong: Player/Game (pick reminders) and Organiser/Game
-(fixture reminders) are unrelated things that happen to share a section, and anyone who both
-organises and plays would have had one switch for both.
-
-Storage, on the existing table, no schema change:
-  email_type      the group key below, or 'all' for the global kill switch
-  competition_id  0 for a global preference; a real id to mute one competition entirely
+Storage in email_preference:
+  email_type      a group key below, or 'all' for the global switch
+  competition_id  0 for a global preference; a real id mutes one competition
   enabled         false means opted out. A MISSING ROW MEANS SUBSCRIBED.
 
-The missing-row rule is load-bearing. Nobody on the platform has a row today, so an opt-in
-default would have silently stopped every email at once. Rows are only ever written when someone
-opts out or deliberately opts back in.
-
-TRANSACTIONAL EMAIL DOES NOT CONSULT THIS. A password reset, a payment confirmation or a contact
-form reply is a direct answer to something the person just did; suppressing it because they
-muted game updates would be a broken product, not a respected preference.
+Transactional email (password reset, payment confirmation, contact form) never consults this.
 =======================================================================================================================================
 */
 
@@ -34,29 +18,15 @@ const { query } = require('../database');
 // The global kill switch. Kept as 'all' because it predates the group model and already works.
 const ALL = 'all';
 
-/*
-Group keys. The value stored in email_preference.email_type.
-
-Deliberately dotted rather than underscored so a group key can never be confused with one of the
-legacy per-email types ('pick_reminder', 'results') at a glance in the database.
-*/
+/* The values stored in email_preference.email_type. */
 const GROUPS = {
   GAME: 'game',
   INFO: 'info'
 };
 
 /*
-The two groups are the SECTION field of the outline rows and nothing else.
-
-This replaced a CONSUMER x SECTION model of seven groups (player.game, organiser.tips,
-platform.welcome and so on) on 2026-08-11, at Andreas's decision, when the outline itself was cut
-to two sections. The cost is known and accepted: somebody who both organises and plays has one
-switch covering both, so turning Game off silences their pick reminders and their fixture
-reminders together. The gain is a page a person reads in five seconds and an outline that matches
-the code exactly.
-
-Any row still holding one of the old dotted keys is dead - getPreferences only looks for these
-two - so the change needed its migration run against email_preference.
+Two groups, Andreas's decision 2026-08-11. Accepted cost: an organiser who also plays has one
+switch for both roles.
 */
 const EMAIL_GROUPS = {
   // Section: Game
@@ -67,19 +37,9 @@ const EMAIL_GROUPS = {
   share_reminder: GROUPS.GAME,
   result_reminder: GROUPS.GAME,
   fixture_reminder: GROUPS.GAME,
-  /*
-  Game, not Info, and it is the organiser's own Game switch that silences it. It is about one
-  round of one competition and it carries a deadline, which is what Game means here - the same
-  reasoning, and the same accepted cost, as pick_reminder: turning Game off stops the chase, and
-  the players who would have been chased miss out.
-  */
+  /* Game: it is about one round and carries a deadline. */
   organiser_nudge: GROUPS.GAME,
-  /*
-  Game, for the same reason and at the same cost as organiser_nudge above: one round of one
-  competition, carrying a deadline. It is the fuller of the two - it also reports how the last
-  round went - but that does not make it Info: an organiser who has switched Game off has said
-  they do not want the round-by-round traffic, and this is the round-by-round traffic.
-  */
+  /* Game, as organiser_nudge. */
   organiser_round: GROUPS.GAME,
 
   // Section: Info - which now carries the welcome emails, the outline having dropped Welcome as
@@ -87,44 +47,23 @@ const EMAIL_GROUPS = {
   welcome: GROUPS.INFO,
   created_comp: GROUPS.INFO,
   join_lms: GROUPS.INFO,
-  /*
-  Info beside created_comp, the email it follows up, rather than Game with share_reminder. A
-  competition nobody has joined has no game happening in it yet, and grouping it with the round
-  mail would mean an organiser muting fixture chatter also lost the one email about a competition
-  of theirs that is going nowhere.
-  */
+  /* Info: nobody has joined, so there is no game in it to mute. */
   empty_comp: GROUPS.INFO,
-  /*
-  Info beside empty_comp for the same reason: both are about a competition of theirs that has
-  stopped growing. It asks for money, which is an argument for treating it as transactional and
-  exempt - and the answer is no. Somebody who has switched Info off has said they do not want to
-  hear from us about their competitions, and "but this one earns us something" is exactly the
-  reasoning an opt-out exists to overrule.
-  */
+  /* Info, not transactional: that it earns us money is no reason to overrule an opt-out. */
   join_blocked: GROUPS.INFO,
   promote_competition: GROUPS.INFO,
   update_scores_mid_round_tip: GROUPS.INFO,
   personal_names_tip: GROUPS.INFO,
 
   /*
-  Broadcast from Admin. An email type absent from here has no group, and no group means deliver()
-  treats it as transactional and never suppresses it. That is the right default for password
-  resets and the wrong one for a broadcast.
-
-  broadcast_organiser was dropped rather than built (the reasons are beside the OUTLINE in
-  lmslocal-admin's Emails screen), so its mapping went
-  with it - if it is ever revived, add the mapping back in the same commit as the sender.
+  An email missing from this map is treated as transactional and never suppressed, so a broadcast
+  must be listed.
   */
   broadcast_admin: GROUPS.INFO,
 
   /*
-  competition_announcement is the live platform-wide blast route (routes/send-email.js). It was
-  missing from this map entirely, which meant deliver() read it as transactional and would have
-  sent it to people who had unsubscribed - the single worst email on the platform to get that
-  wrong, since it goes to everyone who is not already in the named competition.
-
-  official_game_invite and news came off the outline when BROADCAST replaced them. Their mappings
-  stay: an entry nobody uses costs nothing, and a missing one is a hole.
+  Must stay mapped: unmapped, a platform-wide blast would reach people who unsubscribed. The unused
+  entries below are kept for the same reason.
   */
   competition_announcement: GROUPS.INFO,
   official_game_invite: GROUPS.INFO,
@@ -132,14 +71,8 @@ const EMAIL_GROUPS = {
 };
 
 /*
-How each group is described to a human, on the unsubscribe page.
-
-No consumer field any more: with two groups there is nothing to divide the page into, and a
-"Player" or "Organiser" tag beside a switch that covers both roles would have been a lie.
-
-Pick reminder sits in Game with no exemption, which is a decision rather than an oversight:
-switching Game off stops the reminder that keeps a player from missing a pick and losing a life.
-The unsubscribe page says so in as many words; it does not override the choice.
+How each group is described on the unsubscribe page. Switching Game off stops the pick reminder
+too; the page says so and respects the choice.
 */
 const GROUP_LABELS = {
   [GROUPS.GAME]: {
@@ -166,13 +99,8 @@ function groupFor(emailType) {
 }
 
 /**
- * SQL fragment excluding anyone who has opted out, for use inside a candidate query.
- *
- * Returned rather than hardcoded in each caller so that "who may be emailed" has exactly one
- * definition. Every load-* route and every admin preview must produce the same answer, or a
- * screen shows a count of five and the send reaches eight.
- *
- * Three ways to be excluded: the global kill switch, the group, or muting one competition.
+ * SQL excluding anyone who has opted out: the global switch, the group, or one muted competition.
+ * Every candidate query uses it, so a count and its send cannot disagree.
  *
  * @param {object} params
  * @param {string} params.userColumn - SQL expression for the user id, e.g. 'u.id'
@@ -209,18 +137,8 @@ function notOptedOutSql({ userColumn, competitionColumn, groupParam }) {
 /**
  * Is this address opted out of this email, right now?
  *
- * The runtime twin of notOptedOutSql, and deliberately the same three exclusions in the same
- * order. That one filters a candidate list at queue time; this one is the check at the moment of
- * sending, which is the only place that can be authoritative:
- *
- *   - a queued email can sit for days, and the person may unsubscribe in between
- *   - the legacy senders (results, competition_announcement, update_scores_mid_round_tip) queue
- *     rows without ever consulting a candidate query
- *   - /send-email drains whatever is in email_queue and asks nothing
- *
- * Looked up by email address rather than user id because that is all deliver() has. An address
- * with no account cannot have a preference, so it is never suppressed - that covers the contact
- * form and anything else addressed to a non-user.
+ * The send-time twin of notOptedOutSql: somebody can unsubscribe after being queued. Keep the two in
+ * step. An address with no account is never suppressed.
  *
  * @param {string} email - recipient address
  * @param {string} emailType - email_type or group key; unknown types are never suppressed
@@ -230,11 +148,7 @@ function notOptedOutSql({ userColumn, competitionColumn, groupParam }) {
 async function isOptedOut(email, emailType, competitionId = null) {
   const group = groupFor(emailType);
 
-  /*
-  No group means no opt-out exists for it, which is exactly the transactional mail - password
-  resets, verification, the contact form. Those must always go out; the unsubscribe page promises
-  as much in so many words.
-  */
+  /* No group means transactional mail, which always goes. */
   if (!email || !group) return false;
 
   const result = await query(
@@ -284,8 +198,7 @@ async function getPreferences(userId) {
 /**
  * Turn one group (or 'all') on or off for a user.
  *
- * Upsert by hand rather than ON CONFLICT: the table has no unique constraint across
- * (user_id, competition_id, email_type), so ON CONFLICT has nothing to target.
+ * Not ON CONFLICT: the table has no unique constraint to target.
  *
  * @param {number} userId
  * @param {string} key - a group key, or 'all'
@@ -314,10 +227,7 @@ async function setPreference(userId, key, enabled) {
 /**
  * Find a user from an unsubscribe token.
  *
- * Opaque random token rather than a JWT. The link must work forever, so a JWT's expiry is dead
- * weight, and the old implementation signed with JWT_SECRET - the player login secret - meaning
- * the only way to invalidate a leaked unsubscribe link was to log out every user on the
- * platform. A stored token is revocable on its own.
+ * A stored token rather than a JWT: the link must work forever and be revocable on its own.
  *
  * @param {string} token
  * @returns {Promise<{id: number, email: string, display_name: string}|null>}
@@ -357,9 +267,8 @@ async function getOrCreateToken(userId) {
 /**
  * The links an email footer and its List-Unsubscribe headers need.
  *
- * `group` is carried in the URL so one click can act on the right group immediately, which is
- * what RFC 8058 one-click requires - a page that only offers toggles and waits for a submit
- * does not satisfy it, and Gmail and Yahoo have required it of bulk senders since Feb 2024.
+ * The group is in the URL because one-click unsubscribe (RFC 8058), which Gmail and Yahoo require,
+ * must act without a form.
  *
  * @param {string} token
  * @param {string} group

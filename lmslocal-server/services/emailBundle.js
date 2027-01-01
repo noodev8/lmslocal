@@ -2,21 +2,10 @@
 =======================================================================================================================================
 Email Bundle Service - one email per person, covering several competitions
 =======================================================================================================================================
-Purpose: The shared mechanics of a player email that is sent per PERSON rather than per
-         competition: grouping each game's items into one candidate per person, and queueing that
-         one email as one email_queue row per competition it covers.
+Purpose: Groups a player's items into one email per PERSON, queued as one email_queue row per
+         competition it covers. Why per person: docs/matchday.md §9.1.
 
-Used by services/pickReminder.js and services/roundOver.js. docs/matchday.md §9.1 has the why: both
-games run on the same gameweek, so a player in two competitions has two reminders and two results
-in the same few hours, and the 48-hour quiet period (services/emailQuiet.js) would kill the second
-every week. Grouping by person is the only shape where nothing is lost.
-
-WHAT A CANDIDATE LOOKS LIKE. The lead item's fields spread onto the candidate - user_id,
-user_email, competition_id, round_id and the rest - plus `items`, every item for that person. The
-lead is what the shared code reads: the admin screen's recipient list and its user:competition
-selection, the sweep script's log, and services/emailSkip.js (which also writes a row per item).
-A person with one competition is therefore exactly the candidate a per-competition email always
-produced.
+A candidate is the lead item's fields plus items, every item for that person.
 =======================================================================================================================================
 */
 
@@ -25,10 +14,8 @@ const { query } = require('../database');
 /**
  * Group items into one candidate per person.
  *
- * SCOPE PICKS WHO, NOT WHAT. With a competitionId, only people with an item in that competition
- * are returned - but each with all their items, because the email they get is the whole of it. A
- * scoped send that dropped their other competition would leave it to be killed by the quiet
- * period on the next run.
+ * The scope picks WHO, not what: each person keeps all their items, or the quiet period would kill
+ * the email about their other competition.
  *
  * @param {Array<object>} items - every game's items, each carrying user_id and competition_id
  * @param {object} opts
@@ -59,11 +46,8 @@ function groupByPerson(items, { competitionId = null, order }) {
 /**
  * Queue one bundled email and open its tracking row.
  *
- * ONE QUEUE ROW PER COMPETITION, so each email's once-per-round guard, the skip rows and each
- * competition's email history stay per competition. The lead row carries the template data and
- * is the one the email is sent from. The others are written 'bundled', pointing at it - never
- * 'pending', because routes/send-email.js sends any pending row it finds and these must not go out
- * a second time on their own. services/emailSweep.js then gives every row the one send's outcome.
+ * The lead row is the one sent. The others are 'bundled', never 'pending', or they would be drained
+ * as emails of their own.
  *
  * @param {object} args
  * @param {string} args.emailType - email_queue.email_type

@@ -2,56 +2,20 @@
 =======================================================================================================================================
 Organiser Nudge Service
 =======================================================================================================================================
-Purpose: The one definition of "this competition has too many players still to pick, and the
-         deadline is close", and how that email to the ORGANISER is built.
+Purpose: Tells an ORGANISER that too many players have still to pick and the deadline is close.
+         Both games. One email per competition per round, since each has its own group chat.
 
-Built 2026-08-28, from a live afternoon: 233 players had a round locking at 8pm, 48 had not picked,
-and 21 of those 48 sat in ONE competition of 70. A per-player reminder treats all 233 alike; this
-one lands where the concentration is. On that afternoon it would have gone to four organisers.
+It asks for two things we cannot do: enter guests' picks (guests have no login, so nothing else
+mentions them) and chase players in the group chat. Guests come first because only the organiser
+can act on them.
 
-WHAT THIS EMAIL IS FOR, and why it is not another pick reminder. It asks the organiser to do two
-things that the platform cannot do for them:
+Who qualifies:
+- a round with fixtures is due (dueSql); competition not COMPLETE
+- outstanding players pass both MIN_OUTSTANDING and MIN_OUTSTANDING_PCT
+- organiser has a real email, not already queued for this round, not opted out
 
-  1. Enter the picks only they can enter. A guest has no login (add-offline-player mints
-     {id}@lms-guest.com), so a guest who has not picked is not somebody to chase - it is a job
-     sitting in the organiser's own dashboard. They are also invisible to pick_reminder, which
-     needs a real address, so this email is the ONLY thing that tells anyone about them.
-  2. Chase the real players, off-platform. Most organisers have a WhatsApp group, and it reaches
-     people who ignore email. We cannot send that message; we can tell them who it is for.
-
-Guests go FIRST in the email. It is the action only they can perform, it is certain, and it is a
-minute's work; chasing is slow and uncertain.
-
-The eligibility rules, all in findCandidates below:
-  - a round is DUE: locking within NUDGE_WINDOW_HOURS, or - for a lock before
-    MORNING_LOCK_BEFORE_HOUR - within EVENING_LOOKAHEAD_HOURS, so a Saturday morning lock is
-    reported the evening before. One definition, dueSql, shared by the gate and the query
-  - the round has fixtures
-  - competition is not COMPLETE (compared case-insensitively; the column holds upper case)
-  - at least MIN_OUTSTANDING players have not picked, AND they are at least MIN_OUTSTANDING_PCT
-    of the competition - two gates, see below
-  - organiser has a real email
-  - nothing already queued for this competition and round
-  - not opted out, per services/emailPreference.js
-
-Organiser nudge belongs to the Game group, so switching Game emails off stops it - the same
-accepted cost as pick_reminder.
-
-BOTH GAMES since 2026-11-26 (MATCHDAY_SQL, matchdayTemplateData) - docs/matchday.md §9.1.
-Everything above is LMS's half (findLmsCandidates), unchanged.
-
-ONE EMAIL PER COMPETITION PER ROUND, not per organiser. Somebody running two competitions that
-both stall gets two, because they are two different WhatsApp groups and two different lists of
-names. Andreas's call, 2026-08-28.
-
-CANNOT PICK (2026-12-13, Andreas). On a short round - a cup weekend with only part of the league
-playing - a player whose unused teams are all sitting it out has nothing to pick, and the round is
-a missed pick whatever anybody does (docs/allowed-teams.md §6). Chasing them is pointless, and so
-is entering a guest's pick. They are left out of the outstanding counts, the two gates and the
-subject, and listed in a section of their own that says they cannot pick this round, so the
-organiser knows why they are missing rather than wondering. A short round therefore makes this
-email LESS likely to send, never more: under-sending is the preference. Same rule in
-services/organiserRound.js; the condition is hasPickableTeamSql in services/allowedTeams.js.
+Players with no team left to pick on a short round are not counted as outstanding and are listed
+separately: chasing them is pointless (Andreas, 2026-12-13; docs/allowed-teams.md §6).
 =======================================================================================================================================
 */
 
@@ -64,126 +28,36 @@ const { hasPickableTeamSql } = require('./allowedTeams');
 
 const EMAIL_TYPE = 'organiser_nudge';
 
-/*
-How close to the lock the organiser is told. 3 hours, Andreas's call.
-
-DELIBERATELY MUCH TIGHTER THAN pick_reminder's 24, and the gap between the two numbers is the
-whole design. The player reminder goes out in the morning and it works: on 2026-08-28 it converted
-14 picks in the ninety minutes after it landed, against a baseline of one or two an hour. An
-organiser nudge sent at the same time would have quoted a number that was stale by lunchtime and
-asked somebody to chase fourteen people who were about to pick anyway.
-
-So this waits for the morning email to have had its run, and reports what is LEFT. That is the
-number worth acting on, and the people in it are the ones genuinely stuck.
-
-Three hours is also about the shortest notice that leaves the organiser able to do anything - long
-enough to post in a group chat and have people see it, short enough that the list is nearly final.
-
-IT IS THE WRONG NUMBER FOR A MORNING LOCK, which is what EVENING_LOOKAHEAD_HOURS below is for.
-*/
+/* Late on purpose (Andreas): the player reminder has had its run, so this reports who is LEFT. */
 const NUDGE_WINDOW_HOURS = 3;
 
 /*
-THE SATURDAY RULE, and for this season it is the normal case rather than the exception: a 12:30
-Saturday kickoff locks at 11:30, and Andreas expects most of the season's fixtures to be exactly
-that.
-
-Three hours before an 11:30 lock is 08:30 on a Saturday morning. Even with an hourly cron the
-first run that can see it lands around 10:30, which is 57 minutes' notice - and the people being
-chased are doing the shopping or standing on the touchline at a kids' match. The organiser can
-still enter their guest picks, but the half of the email that asks them to rally real players is
-dead on arrival. An email nobody can act on is worse than none: it teaches them to ignore the next.
-
-So a lock in the MORNING is reported the evening before. The organiser posts in the group that
-night, and the players have the whole evening plus Saturday morning to pick.
-
-KEYED OFF THE LOCK'S TIME OF DAY, NOT THE CLOCK THE CRON RUNS ON. The condition is "this lock is
-before 2pm UK time and it is within 18 hours", which on any hourly schedule first becomes true
-about eighteen hours before - the previous evening - without this file knowing or caring what is
-in the crontab. Encoding "fire on the 19:33 run" here would be a second copy of the schedule, able
-to disagree with the real one, which is the thing services/emailCatalog.js already refuses to do.
-
-2pm is the boundary because it is past every morning kickoff and short of the evening ones, which
-the three-hour rule serves properly. 18 hours is chosen to land the send in the evening before a
-late-morning lock rather than in the middle of the previous afternoon.
-
-WHAT THIS TRADES, stated plainly because it inverts the reasoning above. pick_reminder's window is
-24 hours, so for a Saturday 11:30 lock the players are not emailed until Saturday morning - which
-means the Friday-evening nudge reports a number NOBODY HAS BEEN CHASED ABOUT YET. It will be a big
-number, and some of those people would have picked on Saturday anyway.
-
-That is accepted, and it is arguably the better order for a morning lock: the organiser's group
-chat is a better channel than our email, so it goes first and our reminder mops up. But if these
-nudges start reading as "everybody, every week", the fix is NOT to tighten the thresholds here -
-it is that pick_reminder's 24 hours no longer suits a season of Saturday morning locks, and should
-fire the day before. See docs/email/email-cron-priority-order.txt, section 1.
+A MORNING lock is reported the evening before, because three hours' notice on a Saturday morning is
+no use to anyone. Keyed off the lock's time of day, not the cron's schedule.
 */
 const EVENING_LOOKAHEAD_HOURS = 18;
 const MORNING_LOCK_BEFORE_HOUR = 14;
 
-/*
-TWO GATES, both of which have to pass, because either one alone fires on the wrong competitions.
-
-Percentage alone fires on a competition of two with one outstanding - 50%, and not a problem.
-Count alone fires on a big competition doing fine: 5 outstanding of 40 is 12.5%, which is a normal
-afternoon, and an email about it teaches the organiser to ignore this one.
-
-Checked against the 16 competitions locking on 2026-08-28: together these picked exactly four -
-5 of 8, 6 of 10, 6 of 12, and 21 of 70 - and left the 12.5% one alone.
-*/
+/* Both gates must pass. A percentage alone fires on 1 of 2; a count alone fires on 5 of 40. */
 const MIN_OUTSTANDING = 5;
 const MIN_OUTSTANDING_PCT = 25;
 
-/*
-How many names the email lists per section before it says "and N others".
-
-A cap rather than the lot, because the point of the list is that it can be pasted into a group
-chat, and a wall of forty names is not pasted anywhere. The full list is a tap away in the app,
-which is also the only place it is still correct by the time they read it.
-*/
+/* The list is meant to be pasted into a group chat, and a wall of names is not. */
 const NAME_CAP = 10;
 
 /*
-Bots carry bot_<name>@lms-guest.com and share the guest domain, so they have to be separated from
-guests by prefix. Matches services/botPool.js isBotEmail() and the same test in
-routes/get-unpicked-players.js, whose comment carries the reasoning:
-
-  Bots ... are deliberately NOT guests here. They cannot pick either, but they are seeding
-  furniture in a competition the organiser is trying out - asking him to make picks for them is
-  asking him to do work for nobody.
-
-Excluded from the NAMES and from the DENOMINATOR both. Left in the denominator, a competition
-seeded with bots would be permanently short of the percentage gate and would never be nudged,
-silently.
+Bots are left out of the names AND the denominator, or a seeded competition would never reach the
+percentage gate.
 */
 const BOT_EMAIL_LIKE = 'bot_%@lms-guest.com';
 
-/*
-The subject, in one place - the tracking row is written before the template is built and the two
-have to say the same thing. emailService.buildOrganiserNudgeEmail reads this same function.
-
-Shaped like pickReminder's for the same reason: a phone shows about 40 characters, so the two
-things that must survive truncation go first. Here that is the NUMBER and the DEADLINE - the
-competition name is something the organiser already knows, and it is the part they can lose.
-
-Safe to state a time because findCandidates requires lock_time to be in the future.
-*/
+/* The number and the deadline go first, because a phone cuts the rest. */
 const subjectFor = (outstandingCount, lockTime, competitionName) =>
   `${outstandingCount} still to pick by ${formatUkShort(lockTime)} — ${competitionName}`;
 
 /*
-The one definition of "close enough to nudge", shared by the cheap gate and the candidate query.
-
-It has to be shared. The gate exists to answer "is there any point" before the expensive work, so
-a gate that were even slightly wider or narrower than the real rule would either skip a send that
-qualified or wave through a scan that could never produce one - and the first of those is silent.
-Same argument as evaluateCompetition in services/fixtureService.js being used by both the admin
-list and the push.
-
-@param {string} lock - the lock_time column to test
-@param {string} shortParam - $n holding NUDGE_WINDOW_HOURS
-@param {string} longParam - $n holding EVENING_LOOKAHEAD_HOURS
-@param {string} hourParam - $n holding MORNING_LOCK_BEFORE_HOUR
+The one definition of "close enough to nudge", shared by the cheap gate and the candidate query so
+they cannot disagree.
 */
 const dueSql = (lock, shortParam, longParam, hourParam) => `
     (
@@ -195,16 +69,7 @@ const dueSql = (lock, shortParam, longParam, hourParam) => `
     )`;
 
 /**
- * Is there any round locking inside the window at all?
- *
- * THE CHEAP GATE, and the reason this email can run hourly without being a burden. On the cron
- * this runs six times an afternoon and finds nothing on most of them - so the expensive question
- * (join every membership to every pick, aggregate, then check email_queue) must not be asked
- * until a deadline is actually near. This is one indexed range scan on round.lock_time that
- * answers "is there any point" and returns in a millisecond when there is not.
- *
- * Kept separate from findCandidates' own window clause rather than folded into it: the planner
- * cannot short-circuit the aggregate on an empty window, but an early return can.
+ * Is any round due at all? A cheap check first, because this runs hourly and usually finds nothing.
  *
  * @returns {Promise<boolean>}
  */
@@ -235,13 +100,7 @@ async function hasRoundInWindow() {
 async function findLmsCandidates(opts = {}) {
   const { competition_id = null } = opts;
 
-  /*
-  Nothing is close to locking, so nobody qualifies however the rest of the query would have gone.
-  This also means the ADMIN PREVIEW SHOWS NOTHING outside the window, which is correct rather than
-  unhelpful: there is no such thing as sending this email at ten in the morning - the number would
-  be wrong by the afternoon and the copy says "correct at" a time three hours from the deadline.
-  To see it, run inside the window.
-  */
+  /* So the admin preview is empty outside the window. That is correct: the number would be stale. */
   if (!await hasRoundInWindow()) return [];
 
   const result = await query(`
@@ -251,11 +110,7 @@ async function findLmsCandidates(opts = {}) {
         r.id                       AS round_id,
         cu.player_display_name     AS display_name,
         (au.email LIKE $2)         AS is_bot,
-        /*
-        A guest is anybody on the guest domain who is not a bot, plus the null-address case that
-        routes/get-unpicked-players.js also allows for. They can never pick for themselves, which
-        is what makes them the organiser's job rather than someone to chase.
-        */
+        /* A guest: on the guest domain and not a bot, or with no address at all. */
         (
           au.email IS NULL
           OR (au.email LIKE '%@lms-guest.com' AND au.email NOT LIKE $2)
@@ -302,11 +157,7 @@ async function findLmsCandidates(opts = {}) {
         COUNT(*) FILTER (WHERE is_guest AND no_pick)                    AS guest_outstanding_count,
         COUNT(*) FILTER (WHERE NOT is_bot AND NOT is_guest AND no_pick) AS player_outstanding_count,
 
-        /*
-        Names alphabetical, and the whole list rather than the first NAME_CAP: the cap is applied
-        in buildTemplateData so the count and the shown names cannot disagree, and so the stored
-        template_data records who was actually outstanding at send time.
-        */
+        /* The whole list; buildTemplateData applies the cap, so count and names cannot disagree. */
         ARRAY_AGG(display_name ORDER BY display_name)
           FILTER (WHERE is_guest AND no_pick)                           AS guest_names,
         ARRAY_AGG(display_name ORDER BY display_name)
@@ -354,12 +205,7 @@ async function findLmsCandidates(opts = {}) {
       AND u.email != ''
       AND u.email NOT LIKE '%@lms-guest.com'
 
-      /*
-      Once per competition per round, whatever the row's status. This is what makes the hourly
-      cron safe: a 8pm lock qualifies on the 5pm, 6pm and 7pm runs alike, and the queue row
-      written by the first is what stops the second and third. Same property that lets
-      scripts/email-sweep.js be run by hand as often as you like.
-      */
+      /* Once per competition per round, whatever the status. This is what makes an hourly run safe. */
       AND NOT EXISTS (
         SELECT 1
         FROM email_queue eq
@@ -386,12 +232,7 @@ async function findLmsCandidates(opts = {}) {
   return result.rows;
 }
 
-/*
-Matchday's half (docs/matchday.md §9.1). The same moment (dueSql), the same two gates
-(MIN_OUTSTANDING and MIN_OUTSTANDING_PCT) and the same once-per-competition-per-round guard as
-LMS. "Still to pick" is read as "no prediction at all this round", the pick reminder's rule. No
-guest section: Matchday has no guests (§6), and bots are LMS-only.
-*/
+/* Matchday's half. "Still to pick" means no prediction at all this round. Matchday has no guests. */
 const MATCHDAY_SQL = `
     WITH member AS (
       SELECT
@@ -539,11 +380,7 @@ async function buildTemplateData(candidate) {
 }
 
 /**
- * The template data for an LMS nudge - unchanged since before Matchday.
- *
- * No extra queries: findCandidates already aggregated the names, because they come from the same
- * scan that produced the counts and fetching them again per candidate would be an N+1 for data
- * we have already read.
+ * The template data for an LMS nudge. The names come from findCandidates, avoiding an N+1.
  *
  * @param {object} candidate - a row from findCandidates
  * @returns {Promise<object>} template data, stored on email_queue.template_data
@@ -568,29 +405,17 @@ async function lmsTemplateData(candidate) {
     cannot_pick_names
   } = candidate;
 
-  /*
-  Resolved at queue time so the stored template_data is self-contained - a queued email must still
-  render correctly if it is sent later.
-  */
+  /* Resolved at queue time, so a queued email still renders correctly later. */
   const token = await getOrCreateToken(user_id);
   const unsubscribe = token ? unsubscribeLinks(token, groupFor(EMAIL_TYPE)) : null;
 
-  /*
-  The cap applied once, here, so the shown names and the "and N others" count are derived from the
-  same array and cannot contradict each other.
-  */
+  /* Capped once here, so the names and "and N others" cannot contradict each other. */
   const capNames = (names) => {
     const all = names || [];
     return { shown: all.slice(0, NAME_CAP), others: Math.max(0, all.length - NAME_CAP) };
   };
 
-  /*
-  Stamped at queue time, and stated in the email. The number is a photograph of a moving thing -
-  on the afternoon this was designed, fourteen people picked in the ninety minutes after an email
-  went out - so an organiser reading it twenty minutes later must not be told a figure with no
-  time attached and then find two of the names have already picked. Saying so is what keeps the
-  email trustworthy on the second and third time they get it.
-  */
+  /* Stated in the email, because some of the people named will have picked by the time it is read. */
   const correct_at = formatUk(new Date(), { hour: 'numeric', minute: '2-digit', hour12: true });
 
   return {

@@ -2,31 +2,12 @@
 =======================================================================================================================================
 Join Competition Service
 =======================================================================================================================================
-Purpose: The one definition of who should be welcomed to a competition they have joined, and how
-         that email is built. Outline row: Player | Welcome | Join Comp, email_type `welcome`.
+Purpose: Welcomes a player to a competition they joined. Once per membership, both games.
 
-Wired fresh in Aug 2026, replacing two implementations that between them never sent anything:
-
-  - join-competition-by-code.js queued a row inline at join time, fire-and-forget inside a
-    setImmediate, scheduled for +1 day.
-  - load-welcome-competition.js did the same job again with its own hand-written opt-out check,
-    using the legacy per-email 'welcome' preference key rather than the player.welcome group.
-    Nothing had ever called it.
-
-Nothing drained either. Nine rows sat pending, the oldest six days old, and were deleted rather
-than sent - a welcome to a competition someone joined last week is worse than no welcome.
-
-Since 2026-11-26 it welcomes Matchday members too (MATCHDAY_SQL), with Matchday's own copy -
-docs/matchday.md §9.1. Everything below is LMS's half (findLmsCandidates), unchanged.
-
-Eligibility is now derived here, live, and the queue row is written at send time like every other
-comms email. The rules, all in findCandidates below:
-  - membership is active
-  - not the organiser of the competition they joined (they get created_comp instead)
-  - real email (guest and bot accounts both use @lms-guest.com)
-  - no welcome already queued for this member and competition, whatever its status
-  - has not made a pick in this competition yet
-  - not opted out of player.welcome, per services/emailPreference.js
+Who qualifies:
+- active member who joined recently, and not its organiser (they get created_comp)
+- real email, not already queued for this membership, not opted out
+- has not made a pick or prediction in it yet
 =======================================================================================================================================
 */
 
@@ -36,34 +17,16 @@ const { notOptedOutSql, groupFor, getOrCreateToken, unsubscribeLinks } = require
 const { notArchivedSql } = require('./competitionEngagement');
 const { isLmsSql, isMatchdaySql } = require('./gameType');
 
-/*
-The email_type stays 'welcome'. It is what email_preference and EMAIL_GROUPS already map to
-player.welcome, and what 253 historical email_tracking rows are recorded under; renaming it would
-orphan all of that to no benefit.
-*/
+/* Stays 'welcome': existing tracking rows and preferences use it. */
 const EMAIL_TYPE = 'welcome';
 
 /*
-No backfill - and it is now DATA rather than a date in code. Retired 2026-08-14, with Join LMS
-and Created Comp.
-
-The rule is unchanged: nobody who joined before this email was wired ever gets it. A welcome to a
-competition somebody joined in January is worse than no welcome.
-
-What changed is the enforcement. A CUTOFF constant here ('2026-08-11T17:03:00Z') excluded anyone
-who joined before it - the same job as marking somebody as sent, done by date, permanently, and
-invisibly, so the count on the admin card had a filter behind it nobody could see.
-
-The 104 memberships it was hiding were written off explicitly instead
-(db/mark-comp-welcome-backlogs-skipped.sql, run once), and the once-ever guard below does the
-whole job on its own. 104 rather than the 35 then eligible, deliberately: opt-outs can be
-reversed and competition_user.status can be set back to active from the admin tool, and either
-would resurrect a months-old welcome. The net is cast wider than candidacy on purpose.
+No backfill: memberships that predate this email were written off as 'skipped' rows (2026-08-14),
+wider than candidacy because an opt-out or a status can be reversed.
 */
 
 /**
- * The subject line. A function because it carries the competition name, and the tracking row is
- * written before the template is built - the two have to say the same thing.
+ * A function because the tracking row and the template must carry the same subject.
  */
 const subjectFor = (competitionName) => `Welcome to ${competitionName}`;
 
@@ -136,15 +99,9 @@ async function findLmsCandidates(opts = {}) {
           AND eq.email_type = '${EMAIL_TYPE}'
       )
       /*
-      Already picked -> not sent (2026-10-24). The welcome's job is getting a new member to their
-      first pick; once they have made it, the email is late at best. While the round is still open
-      it is wrong outright - "Round 1 is open, make your pick" with a "Make your first pick" button,
-      to someone who has. And sending it starts their quiet period, which can permanently kill
-      their first Round Over, the email that matters more to them. Seen on three Friday-evening
-      joins who picked before the lock and only surfaced the next morning.
-
-      Deliberately no condition on whether a round is open: picked is the whole test. A member who
-      joined a competition with no round yet has no pick, so still gets welcomed.
+      Already picked -> not sent (2026-10-24). The welcome exists to get a first pick, and sending it late
+      starts a quiet period that can cost them their first Round Over. A member with no round yet still
+      gets it.
       */
       AND NOT EXISTS (
         SELECT 1 FROM pick pk
@@ -164,13 +121,8 @@ async function findLmsCandidates(opts = {}) {
 }
 
 /*
-Matchday's half (docs/matchday.md §9.1). The same rules as LMS, clause for clause - active member,
-not the organiser, real email, once per membership ever, joined recently, not opted out - with
-"already picked" read as "already made a prediction": the welcome's job is getting a new member
-to their first one, and once they have, it is late at best.
-
-Its copy explains the game rather than LMS's lives and team reuse: Matchday is new to every player,
-so how it scores is the part worth a paragraph.
+Matchday's half: the same rules, with "already picked" read as "already predicted". Its copy
+explains the scoring, which is new to everyone.
 */
 const MATCHDAY_SQL = `
     SELECT
@@ -298,10 +250,7 @@ async function lmsTemplateData(candidate) {
     next_round_lock_time
   } = candidate;
 
-  /*
-  Resolved at queue time so the stored template_data is self-contained - a queued email must still
-  render correctly if it is sent later.
-  */
+  /* Resolved at queue time, so a queued email still renders correctly later. */
   const token = await getOrCreateToken(user_id);
   const unsubscribe = token ? unsubscribeLinks(token, groupFor(EMAIL_TYPE)) : null;
 
@@ -314,10 +263,7 @@ async function lmsTemplateData(candidate) {
     organizer_name: organizer_name || 'Competition Organizer',
     lives_per_player,
     no_team_twice,
-    /*
-    The next round's deadline, if one is open. Read at queue time like everything else here: a
-    round that locks between queueing and sending would otherwise be advertised as still open.
-    */
+    /* Read at queue time; a round can lock between queueing and sending. */
     next_round_number,
     next_round_lock_time,
     competition_id,

@@ -2,42 +2,14 @@
 =======================================================================================================================================
 Fixture Reminder Service
 =======================================================================================================================================
-Purpose: The one definition of which organiser owes their competition its next set of fixtures.
-         Outline row: Organiser | Game | Fixture reminder.
+Purpose: Which organiser owes their competition its next set of fixtures.
 
-The mirror of gameStartReminder, for the other half of the platform. An organiser-managed
-competition gets nothing pushed to it: when a round is settled, the competition simply stops until
-someone types the next round's fixtures in. Players see "no fixtures yet" and have nobody to ask
-but the organiser, who may well think the next round appears on its own.
-
-Platform-wide rather than competition-scoped, for the same reason as the game start reminder: the
-question is "who is holding their players up?", and the operator wants the list.
-
-The eligibility rules, all in findCandidates below:
-  - fixture_service = false. This is the whole point of the email - an automated competition is
-    sent its fixtures, so telling that organiser to add some would be asking them to do work we
-    do ourselves. gameStartReminder takes fixture_service = true; the two never overlap.
-  - the latest round is settled: it has fixtures, and every one of them has `processed` set. A
-    round with an unprocessed fixture is waiting on results, which is a different email.
-  - nothing newer exists - read off the highest round_number, so an organiser who has already
-    added the next round is not chased for it
-  - settled at least REMINDER_AFTER_DAYS ago, so this never lands the same evening they entered
-    the results
-  - competition is not COMPLETE, and at least two players are still active
-  - nothing sent for this competition in the last COOLDOWN_DAYS
-  - organiser has a real email and has not opted out of organiser.game
-
-The two-active-players rule is belt and braces. organizer-process-results sets the competition
-COMPLETE when a winner emerges, so a competition down to one player should never reach here - but
-if the status column ever disagrees with the players table, a finished competition being chased
-for fixtures is the worse failure of the two.
-
-Unlike gameStartReminder there is no second evaluation stage. "Would pressing Ready produce a
-round?" needed the staged batch and could not be expressed in SQL; "is the last round settled and
-is there nothing after it?" is entirely in these tables.
-
-Nothing guards a backfill here, as with the other reminders: eligibility is live state - fixtures
-are owed today - so no history can accumulate for this to work through.
+Who qualifies:
+- fixture_service = false; otherwise we supply the fixtures
+- the latest round is fully processed, and was settled at least REMINDER_AFTER_DAYS ago
+- competition not COMPLETE, with at least two active players. The second check guards against
+  chasing a finished competition if its status is wrong
+- nothing sent in the last COOLDOWN_DAYS; organiser has a real email, not opted out
 =======================================================================================================================================
 */
 
@@ -48,30 +20,19 @@ const { isLmsSql } = require('./gameType');
 
 const EMAIL_TYPE = 'fixture_reminder';
 
-/*
-How long after the last round settles before the organiser is chased. Deliberately short compared
-with the game start reminder's fortnight: that one waits on an organiser gathering players, this
-one waits on a competition that is already running and whose players are waiting on the next round.
-Long enough not to arrive the same evening they entered the results.
-*/
+/* Short, because players are waiting, but not the same evening they entered the results. */
 const REMINDER_AFTER_DAYS = 3;
 
-/*
-A nudge, not a lifecycle email, so the once-ever rule the welcome emails use would waste it: an
-organiser who missed the first one is exactly the organiser worth reminding again.
-*/
+/* A nudge, so it repeats: whoever missed the first is the one worth reminding. */
 const COOLDOWN_DAYS = 7;
 
 /**
- * The subject line. A function because it carries the competition name, and the tracking row is
- * written before the template is built - the two have to say the same thing.
+ * A function because the tracking row and the template must carry the same subject.
  */
 const subjectFor = (competitionName) => `${competitionName} is waiting on the next round`;
 
 /**
  * Find every organiser whose competition is settled and waiting for fixtures.
- *
- * One query, unlike gameStartReminder's two stages - everything this needs is in these tables.
  *
  * @returns {Promise<Array>} candidate rows, each carrying everything buildTemplateData needs
  */
@@ -100,10 +61,7 @@ async function findCandidates() {
       AND u.email != ''
       AND u.email NOT LIKE '%@lms-guest.com'
 
-    /*
-    The competition's most recent round, and when it settled. LATERAL rather than a join on
-    MAX(round_number) so the fixture aggregate is computed once, for that round only.
-    */
+    /* LATERAL, so the fixture aggregate runs for the latest round only. */
     INNER JOIN LATERAL (
       SELECT
         r.id,

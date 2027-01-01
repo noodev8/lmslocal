@@ -4,47 +4,14 @@
 =======================================================================================================================================
 Admin Emails
 =======================================================================================================================================
-Purpose: One place to see every email on the outline, preview who it would go to, send it, or mark
-         people as dealt with without sending.
+Purpose: Every email we send or plan to: who it would go to, send it, or mark people as dealt with.
 
-THE OUTLINE BELOW IS THE AUTHORITATIVE LIST of what we intend to send. It used to be a copy of
-docs/email/email-outline.xlsx, which was deleted 2026-08-19: a spreadsheet nobody opens while
-working stops being true, and it made every email a three-place edit. This array took the job
-because it is the version somebody actually looks at - it IS the screen, so it cannot drift from
-what is displayed.
+OUTLINE below is the authoritative list of what we intend to send. What is WIRED is the server's
+services/emailCatalog.js; a row with no service is greyed out. focus: true gives an email its own
+card, which is the only place that offers Send.
 
-The server's own list is services/emailCatalog.js, and it answers a different question: not what
-we intend to send but what is WIRED. Add an email there and add its row here. A row whose service
-is missing renders greyed out and would be refused by the server with UNSUPPORTED_EMAIL_TYPE
-rather than half-sent, so this table does not have to police that - and that greyed row is also
-how an email that is only planned is meant to look. Sketch it here, build it later.
-
-A CARD PER EMAIL, ADDED AS EACH IS TAKEN UP
-
-Emails are being taken one at a time: rules agreed, numbers looked at properly, backlog dealt
-with. Each one that has been through that gets its own card above the table - counted across
-EVERY competition, and the only place that offers Send and Mark as sent. Two so far, the two
-welcomes.
-
-Setting `focus: true` on an OUTLINE row is all it takes to add the next - and it MOVES the email
-rather than copying it: the table below holds only what has not been taken up yet, so it reads as
-the to-do list and empties as cards appear. An email is in exactly one place.
-
-What is left in the table stays per competition and preview only, which is deliberate: a screen
-offering a platform-wide send on a dozen emails whose rules nobody has been through is exactly
-what "I'm being careful for now" rules out.
-
-Cards count ON REQUEST, one card at a time. Every number here is a live query - roughly 25ms each,
-but against the whole platform - and the operator comes to this screen for one email. Counting all
-of them on mount spends the work before knowing which one is wanted, so a card shows "Not counted
-yet" until Count is pressed, and Refresh re-runs only that card. Refresh all on the control bar
-does the lot in one press, after which the cards reorder so the emails with people waiting sit at
-the top and the ones with nothing to do fall below them.
-
-TEST MODE defaults to on at every page load and is deliberately not persisted. A sticky "off"
-surviving a refresh is how the whole user base gets mailed by accident. In test mode the server
-sends exactly one copy to the test address and queues nothing; see routes/admin/send-emails.js
-for why queuing during a test would break the real send that follows.
+TEST MODE is on at every page load and deliberately not remembered: a sticky "off" is how the whole
+user base gets mailed by accident.
 =======================================================================================================================================
 */
 
@@ -98,44 +65,26 @@ interface OutlineEmail {
   /** Whether recipients depend on the selected competition. */
   scoped: boolean;
   /**
-   * Marked Y in the outline's MOBILE NOTIFICATION column: this email should carry a push to the app.
-   * A plan, not a switch. Whether one is actually WIRED is the server's catalog (`push` on the
-   * entry in services/emailCatalog.js) - pick_reminder only, since 2026-11-27 - and the card and
-   * panel find that out from the counts, which carry `with_app` / `app_count` only when it is.
+   * This email should carry a push. A plan, not a switch: the counts say whether one is wired.
    */
   push?: boolean;
   note?: string;
   /**
-   * Gets its own card above the table: counted across every competition, with send and
-   * mark-as-sent. An email earns a card once its rules and its backlog have actually been gone
-   * through - the table row alone is per-competition and preview-only.
+   * Gets its own card, with send and mark-as-sent.
    */
   focus?: boolean;
   /** Shown on the card only. What this email is, in a sentence. */
   blurb?: string;
   /**
-   * Send order, 1 first. The 48-hour quiet period gives each person one email per 48 hours, so
-   * whichever reaches them first is the one they get - order decides who gets what. Agreed
-   * 2026-10-23, on two rules: an email goes ahead of one whose job it also does (Welcome and Round
-   * Over both carry the pick deadline, so they precede the pick reminder), and otherwise ahead of
-   * one that costs less to lose. Game complete moved above Round Over 2026-10-25 by the second
-   * rule: it is once-ever and expires in days, Round Over recurs weekly and a lost one is still
-   * followed by the pick reminder. Players 1-4, organisers 5-14 - organisers play in their own
-   * competitions, so player emails take their slot too. Organiser nudge is last because it is
-   * exempt from the quiet period, so its place changes nothing. Pick reminder is exempt too
-   * (2026-12-01): its place no longer decides whether it is sent, only which emails after it
-   * it suppresses.
+   * Send order, 1 first: the quiet period gives each person one email per 48 hours, so order decides
+   * who gets what. An email goes ahead of one whose job it also does, and otherwise ahead of one that
+   * costs less to lose. Organisers come after players because they play too. Pick reminder and
+   * organiser nudge are exempt, so their place only decides what they suppress.
    */
   priority?: number;
 }
 
-/*
-THE OUTLINE. The authoritative list of what we intend to send - see the header.
-
-CONSUMER survives here even though the unsubscribe groups no longer use it. It is still how an
-operator reads the list ("which of these does a player get?"), and it was a column of the
-spreadsheet this replaced; it just no longer decides anything.
-*/
+/* THE OUTLINE: the authoritative list of what we intend to send. */
 const OUTLINE: OutlineEmail[] = [
   {
     key: 'results',
@@ -201,28 +150,12 @@ const OUTLINE: OutlineEmail[] = [
       'Goes to everyone who took part in a finished competition, winners and knocked-out alike — somebody out in round 2 still wants to know who won. Once per player per competition, ever. The outcome is derived from who is left: a named winner, a shared win, or nobody at all. Covers Matchday too, where the outcome is the top of the final table and a tie there is a shared win naming everyone. Anyone with the app also gets a push with the email, only if the email is sent.',
   },
   /*
-  Game Start reminder is deliberately absent, dropped 2026-08-14 alongside Share reminder and for
-  the same reason. It chased an organiser who had never pressed Ready on a competition that could
-  start today. The state still occurs - 207 was created with no start block and would have
-  qualified - but an organiser who has not pressed a button in a fortnight is disengaged, and
-  email is what disengaged people ignore. A dashboard notice reaches them where they are looking.
-  Service and template remain on disk, unwired. See services/emailCatalog.js.
+  No Game Start reminder (dropped 2026-08-14): an idle organiser ignores email, so a dashboard notice
+  suits better.
   */
   /*
-  Share reminder is deliberately absent. Decided against 2026-08-14, after the numbers: every
-  organiser plays in their own competition, so "1 player" means nobody joined - and of the four in
-  that state, two had created the competition days earlier and knew exactly when it started, while
-  the two who might have forgotten had had seven weeks to recruit and hadn't. Late joining also
-  turns out to happen anyway: 46% of all joins landed inside the final 48 hours across four
-  competitions that ran before this email existed.
-
-  It also pointed at the wrong remedy - "share your link" is the thing least likely to work with
-  two days left, where moving the start date would. And it is the only email with an expiring
-  window, so it demanded an operator at the screen on a particular evening.
-
-  The moment is real; email is the wrong channel for it. A notice on the organiser's own dashboard
-  reaches the disengaged organiser this was aimed at, with no send window.
-  Service and template are still on disk, unwired.
+  No Share reminder (dropped 2026-08-14): most late joins happen without prompting, and sharing a link
+  is the least likely fix with two days left.
   */
   {
     key: 'result_reminder',
@@ -248,13 +181,7 @@ const OUTLINE: OutlineEmail[] = [
     blurb:
       'For an organiser who supplies their own fixtures: their last round is settled, three days have passed and the next round is not up, so their players are waiting. A nudge rather than a one-off — re-eligible seven days after the last attempt, so marking it as sent defers it rather than ending it.',
   },
-  /*
-  The hints share one service, one template and one builder - they differ only in their words
-  (services/hints.js). Separate rows so each can be sent independently and email_type stays
-  meaningful per hint. Unscoped because a hint teaches the ORGANISER, once ever, however many
-  competitions they run - but each candidate still names the competition it picked, which is why
-  the panel shows that column on recipient data rather than on `scoped`.
-  */
+  /* One row per hint so each can be sent on its own. Unscoped, because a hint teaches the organiser. */
   {
     key: 'promote_competition',
     priority: 11,
@@ -291,11 +218,7 @@ const OUTLINE: OutlineEmail[] = [
     blurb:
       'Two things anyone in a competition can set for themselves: a different display name per competition (Settings on the web, Profile tab in the app) and their own name for a competition (the pencil on the dashboard, web or app). Sent to the organiser as a player. No applicability rule — both work everywhere.',
   },
-  /*
-  Not a hint, though it sits next to them and was asked for as one: an event rather than a lesson,
-  it recurs, and it must not queue behind the weekly hint spacing. services/joinBlocked.js carries
-  the argument and the four rules that stop it repeating.
-  */
+  /* Not a hint: it is an event, it recurs, and it must not wait behind the weekly hint spacing. */
   {
     key: 'join_blocked',
     priority: 8,
@@ -357,28 +280,13 @@ const OUTLINE: OutlineEmail[] = [
       'The follow-up to Welcome Created Comp: a competition set up a week ago that nobody has joined. Asks whether they still mean to run it and invites a reply — it gives no advice, because we cannot tell from here whether they went off the idea, are waiting on someone, or are stuck on something we could fix in a sentence. One per competition ever. Counts people other than the organiser, and counts guests as players but never bots.',
   },
   /*
-  The outline's BROADCAST block is deliberately absent from this table. Do not re-add either row.
-
-  Broadcast from Admin lives on its own screen - the message is typed rather than derived, so there
-  is nothing here to preview or count, and the header button is the way in.
-
-  Broadcast from Organiser was DROPPED, not deferred - Andreas's call, recorded so it is not
-  re-proposed. Email is for reaching someone who is not looking, and a player in a live competition
-  already comes back every week and already gets Round Over, Pick reminder and Game complete. The
-  cost was never the compose box: free text from a customer, sent from our domain, brings rate
-  limiting (per competition, and a share of the Resend allowance the deadline emails need), a
-  latency we cannot honour ("sent" while half the players get it on Thursday), complaints landing
-  on us rather than on whoever wrote it, and an opt-out at the wrong grain - muting one chatty
-  organiser would mean muting Info platform-wide. If anything replaces it, it is a notice on the
-  competition dashboard, and not competition.description, which is the join page's sales pitch and
-  is collapsed exactly when a message would need to be loud.
+  Broadcasts are not rows here. Broadcast from Admin has its own screen. Broadcast from Organiser was
+  DROPPED, not deferred (Andreas): customers' free text from our domain brings complaints, limits and
+  opt-outs at the wrong grain. A notice on the competition dashboard would be the replacement.
   */
 ];
 
-/*
-An email is in exactly one place: a card once it has been taken up, the table until then. The
-table is therefore the to-do list - what is left to work through - and it empties as cards appear.
-*/
+/* An email is either a card or in the table, never both. */
 const FOCUS = OUTLINE.filter((e) => e.focus);
 const REMAINING = OUTLINE.filter((e) => !e.focus);
 
@@ -386,25 +294,12 @@ const REMAINING = OUTLINE.filter((e) => !e.focus);
 const keyOf = (r: { user_id: number; competition_id: number | null }) =>
   `${r.user_id}:${r.competition_id ?? 'null'}`;
 
-/*
-The moment this email hangs off, relative to now. Relative rather than a date because the decision
-is about distance - "2 days ago" reads as send, "7 months ago" reads as mark-as-sent, and "in 31
-hours" reads as urgent, where three ISO dates all need working out. The exact timestamp is in the
-title attribute for when it matters.
-
-BOTH DIRECTIONS, because not every email hangs off something that has already happened. Most look
-backwards - a join, a round settling, the last kickoff - but share_reminder hangs off a lock time
-that has NOT arrived yet, and a backwards-only version rendered that as "just now" from a negative
-number. Silently wrong on the one email whose whole point is a countdown.
-*/
+/* Relative, because distance is what decides send or mark. Works both ways: a pick deadline is ahead. */
 function relativeTime(iso: string | null): string {
   if (!iso) return '—';
   const ms = Date.now() - new Date(iso).getTime();
   const future = ms < 0;
-  /*
-  Hours below two days, not days. Flooring to days made everything under 24h read as "today",
-  which is wrong for somebody who joined last night and is the distance that matters most here.
-  */
+  /* Hours below two days: "today" is wrong for somebody who joined last night. */
   const hours = Math.floor(Math.abs(ms) / 3_600_000);
 
   let span: string;
@@ -427,10 +322,7 @@ function relativeTime(iso: string | null): string {
 // ======================================================================================
 
 function SectionTag({ section }: { section: Section }) {
-  /*
-  Section IS the unsubscribe group now, not half of it, so it earns a visual identity: this tag
-  is what a recipient can switch off, and every email carrying it goes silent together.
-  */
+  /* The section is also the unsubscribe group: switching it off silences every email carrying it. */
   const tone: Record<Section, string> = {
     Game: 'bg-indigo-50 text-indigo-700',
     Info: 'bg-amber-50 text-amber-700',
@@ -453,15 +345,7 @@ function Stat({ value, label, tone }: { value: number; label: string; tone?: 'pl
 // Focus card
 // ======================================================================================
 
-/*
-Each card fetches its OWN counts and nothing else - get-email-targets takes an email_types filter
-for exactly this. Refreshing one card is one candidate query, not a pass over the catalog, so
-looking at one email does not pay for eleven others.
-
-Nothing loads until Count is pressed. The counts are live queries against the whole platform and
-the operator opens this screen for one email at a time; loading all of them on mount spends the
-work before knowing which one is wanted.
-*/
+/* Fetches only its own counts, and only when Count is pressed: each is a live platform-wide query. */
 function FocusCard({
   email,
   onOpen,
@@ -470,15 +354,8 @@ function FocusCard({
   /* The page orders the cards by this, so the emails with people waiting come to the top. */
   onCounted,
   /*
-  A fresher `waiting` than this card's own, handed back by the panel it opened.
-
-  The card's count is a live query taken at the moment Count was pressed, and candidacy moves
-  underneath it - one hint sent to an organiser makes them ineligible for the next for a week. The
-  panel re-runs the same query on open, so pressing Review on a card reading 1 could leave "1
-  waiting" sitting above "Nobody qualifies for this email right now", which reads as a bug in the
-  screen rather than as work that has already been done.
-
-  A new object each time, so re-previewing the same number still lands.
+  A fresher count from the panel this card opened, so the card cannot say 1 above an empty panel. A
+  new object each time, so the same number still lands.
   */
   correction,
 }: {
@@ -518,11 +395,7 @@ function FocusCard({
     if (reloadToken > 0) load();
   }, [reloadToken, load]);
 
-  /*
-  Take the panel's number rather than re-counting: it came from the same candidate query this card
-  runs, seconds ago and across the same scope, and pick_reminder's is the heaviest query on the
-  platform. `sent_recently` is left alone - the preview says nothing about it.
-  */
+  /* Take the panel's number rather than repeat a heavy query. */
   useEffect(() => {
     if (!correction) return;
     setCount((prev) =>
@@ -611,33 +484,12 @@ function FocusCard({
 // ======================================================================================
 
 /*
-The two questions about one email, and they are genuinely different.
-
-  waiting  who WOULD get it if it went now. A forward-looking list that empties as it is dealt
-           with, which is what makes it useless as a record.
-  history  who it HAS gone to, and when. Read off email_queue, which every path writes to.
-
-The second matters more the moment the cron takes over: nobody is watching the send, and "did it
-run, and to whom" is the only question afterwards. A candidate drops out of `waiting` as soon as
-it is handled, so an email that is up to date and one that never ran both show zero.
+waiting is who WOULD get it now; history is who it HAS gone to. People leave waiting once handled,
+so zero there cannot tell you whether it ran.
 */
 type PanelTab = 'waiting' | 'history';
 
-/*
-What actually went out, in the last seven days. Sends only.
-
-ONLY SENDS. The tab is called Sent and shows exactly that - one question, one answer. Marked rows
-outnumber real sends 105 to 3 on `welcome` and would bury them; failures and suppressions are
-real but rare, and mixing four statuses under one heading meant a status column, filter chips and
-a footnote explaining that most of the list was never emailed at all. All of it is still on
-email_queue for db/query.js when a failure needs chasing.
-
-SEVEN DAYS, fixed server-side, matching the card's "sent" count so the two cannot disagree.
-
-No opens or clicks. email_tracking has the columns but nothing fills them - there is no Resend
-webhook here - and a column of permanent zeros reads as "nobody opens our email" rather than "we
-do not measure it".
-*/
+/* Sends from the last seven days only. Marked rows would bury them, and failures are in email_queue. */
 function HistoryTab({
   history,
   loading,
@@ -705,16 +557,7 @@ function HistoryTab({
                 </td>
                 <td className="px-3 py-2 text-slate-500">{r.email}</td>
                 {showCompetition && (
-                  /*
-                  The LIVE name first - that is what an operator will be searching for today, and
-                  it is right even if the competition has since been renamed.
-
-                  Falling back to the name the EMAIL carried, which template_data has stored all
-                  along. The row outlives the competition (a sent email is a fact, and the LEFT
-                  JOIN keeps it) and "LMS Comp, deleted" is what somebody asking about that email a
-                  month later actually needs. A bare dash would have been indistinguishable from a
-                  platform-wide email that never had a competition at all.
-                  */
+                  /* The live name first, then the name the email carried, for a competition since deleted. */
                   <td className="px-3 py-2 text-slate-500">
                     {r.competition_name ??
                       (r.competition_id !== null ? (
@@ -775,10 +618,7 @@ function SendPanel({
   testMode: boolean;
   onClose: () => void;
   onChanged: () => void;
-  /*
-  What the preview actually found, reported back so the card that opened this can correct its own
-  "waiting". Only called when this panel is counting the same thing the card is - see the call.
-  */
+  /* Lets the card that opened this correct its own count. */
   onWaiting: (key: string, waiting: number, competitions: number | null) => void;
 }) {
   /* Always opens on Waiting - the panel is opened to do something, and history is a click away. */
@@ -789,39 +629,22 @@ function SendPanel({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  /*
-  Also push to the app, for an email that has one. On by default: the push is part of the email
-  now, so leaving it out is the exception worth a click. Kept for the life of the panel, like the
-  ticks, and the server ignores it on any email with no push.
-  */
+  /* On by default: the push is part of the email, so leaving it out is the exception. */
   const [alsoPush, setAlsoPush] = useState(true);
 
   /* History, loaded on its own and only once its tab has been opened. */
   const [history, setHistory] = useState<EmailHistoryResponse | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  /*
-  Which competition this panel is working in, chosen here rather than outside it. The picker below
-  the table used to be the only one, and it went with the table: every email has a card now, cards
-  open across every competition, and there was nowhere left to narrow one.
-
-  Null means every competition, which is what a card opens on and what the cron does. Platform-wide
-  emails never send a competition at all, whatever is chosen.
-  */
+  /* Which competition this panel is narrowed to. Null means all of them. */
   const [scopeChoice, setScopeChoice] = useState<number | null>(
     scopeAll ? null : competition?.id ?? null
   );
   const scopeId = email.scoped ? scopeChoice : null;
 
   /*
-  The competitions with somebody actually waiting, and how many - taken from the unscoped preview,
-  which already lists every candidate. A dropdown of all thirty-odd competitions is thirty wrong
-  answers around the two that have anyone in them.
-
-  Held in state rather than derived from `preview`, because a narrowed preview only contains the
-  competition it was narrowed to: deriving would collapse the list to one option and strand the
-  operator there. Only an unscoped, untruncated load may replace it - a truncated list has seen
-  only the first N and would silently drop the competitions past them.
+  Only competitions with somebody waiting. Held in state because a narrowed preview would collapse
+  the list to one; only an unscoped, complete load may replace it.
   */
   const [waitingIn, setWaitingIn] = useState<{ id: number; name: string; count: number }[] | null>(null);
 
@@ -833,14 +656,7 @@ function SendPanel({
       const res = await adminApi.previewEmail(email.key, scopeId);
       if (res.return_code === 'SUCCESS') {
         setPreview(res);
-        /*
-        Only platform-wide. The card counts across every competition; a preview narrowed to the
-        picked one is a smaller number for a good reason, and handing it up would replace a true
-        count with a partial one.
-
-        `competitions` is only offered when the list is complete - a truncated one can only ever
-        undercount how many competitions the waiting span.
-        */
+        /* Platform-wide loads only: a narrowed count would overwrite the card's true one. */
         if (scopeId === null) {
           const listed = res.recipients ?? [];
 
@@ -870,11 +686,7 @@ function SendPanel({
               : new Set(listed.map((r) => r.competition_id).filter((id) => id !== null)).size
           );
         } else {
-          /*
-          Narrowed: only this competition's number can have moved, so correct that one in place
-          rather than leaving "Aptar (12)" standing over a list you have just emptied. It drops
-          out entirely at zero - there is nothing left to narrow to.
-          */
+          /* Narrowed: only this competition's number can have changed. */
           const nowWaiting = res.recipient_count ?? 0;
           setWaitingIn((prev) =>
             prev === null
@@ -930,31 +742,16 @@ function SendPanel({
 
   const allSelected = recipients.length > 0 && selected.size === recipients.length;
 
-  /*
-  Show the competition column when the recipients actually carry one, rather than when the email
-  is `scoped`. The two are not the same: a hint is per-organiser (scoped: false) but still names
-  one of their competitions, and keying off scoped hid exactly the thing that says which.
-  */
+  /* Keyed on the data, not on scoped: a hint is unscoped but still names a competition. */
   const showCompetition = recipients.some((r) => r.competition_name);
 
-  /*
-  Who let the round go by without picking. No column for it - the answer is only ever used to
-  select them, and a column of dashes on everyone who did pick earns nothing. Offered when the
-  data carries an answer, not when the email type looks like it should.
-  */
+  /* Who let the round go by without picking. Used only to select them, so it has no column. */
   const noPickKeys = useMemo(
     () => recipients.filter((r) => r.missed_pick === true).map(keyOf),
     [recipients]
   );
 
-  /*
-  The organisers in the list. Same shape and same reasoning as no picks above: no column, because
-  the answer is only ever used to select them, and offered only when the data carries an answer.
-
-  What it is for: sending to a handful rather than the whole competition. Round Over now carries an
-  organiser block, so an organiser's copy says something a player's does not - and this is how that
-  copy goes out on its own, to three organisers rather than a hundred and twenty players.
-  */
+  /* The organisers in the list, so they can be sent to on their own. */
   const organiserKeys = useMemo(
     () => recipients.filter((r) => r.is_organiser === true).map(keyOf),
     [recipients]
@@ -988,15 +785,8 @@ function SendPanel({
   };
 
   /*
-  NOTHING happens without a tick. Every action on this panel - test, live, mark - acts on the
-  ticked rows and nothing else, and all three are dead until at least one is ticked.
-
-  The alternative, an untTicked panel meaning "everyone", put the most far-reaching action behind
-  the least deliberate gesture: open a card, press a button, and the whole qualifying set goes.
-  Select all is one click away when everyone really is the intent.
-
-  The SERVER still accepts a send with no list and treats it as everyone - that is the cron's
-  contract, and it must not depend on somebody having ticked a box.
+  Nothing happens without a tick: no selection must never mean everyone. The server does treat no
+  list as everyone, because that is how the cron calls it.
   */
   const chosen = recipients.filter((r) => selected.has(keyOf(r)));
   const nothingChosen = chosen.length === 0;
@@ -1031,12 +821,7 @@ function SendPanel({
       return null;
     });
 
-  /*
-  What the picker offers: the competitions with somebody waiting, falling back to every competition
-  the admin can see. The fallback matters on the first render, before a preview has come back, and
-  on a truncated list where the derived answer would be missing competitions rather than merely
-  unsorted.
-  */
+  /* Falls back to every competition before a preview has loaded, or when its list is truncated. */
   const scopeOptions: { id: number; name: string; count: number | null }[] =
     waitingIn ?? competitions.map((c) => ({ id: c.id, name: `${c.name} (#${c.id})`, count: null }));
 
@@ -1048,15 +833,7 @@ function SendPanel({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center">
-      {/*
-      Capped to the viewport, with the BODY scrolling rather than the page behind it. Without this
-      the panel had no ceiling: its height was whatever the content came to, so a long recipient
-      list pushed the footer - Send, Mark, the test-mode switch - off the bottom of the screen, and
-      the only way back to them was scrolling the overlay.
-
-      Header, tabs and footer are outside the scrolling region on purpose. The footer holds every
-      irreversible action on this screen and must never be somewhere you have to go looking for.
-      */}
+      {/* Capped to the viewport so the footer, which holds every irreversible action, is always visible. */}
       <div className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col rounded-xl bg-white shadow-xl">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
@@ -1074,17 +851,8 @@ function SendPanel({
           </button>
         </div>
 
-        {/*
-        Two tabs rather than two screens. They are the same email and the same scope, and the
-        judgement the operator is making moves between them constantly: "has this one had it
-        already?" is a history question asked in the middle of a send.
-        */}
-        {/*
-        NO COUNTS ON THE TABS. They arrive from two different queries at two different moments, so
-        a badge appearing after the fact resized the tab, shifted the one beside it and moved the
-        panel under the cursor of whoever had just pressed it. Each tab states its own numbers in
-        its own body, where the content is already changing.
-        */}
+        {/* Two tabs, because "has this one had it already?" is asked in the middle of a send. */}
+        {/* No counts on the tabs: they load late and would move the tab under the cursor. */}
         <div className="flex shrink-0 gap-1 border-b border-slate-200 px-5">
           {([
             { id: 'waiting' as const, label: 'Waiting' },
@@ -1104,24 +872,13 @@ function SendPanel({
           ))}
         </div>
 
-        {/* A floor under the body so switching tabs, or a list arriving, cannot collapse the panel
-            and walk the buttons up the screen.
-
-            It is also what lets this scroll: a flex child defaults to min-height:auto and will not
-            shrink below its content, so a capped column would overflow instead of scrolling. The
-            explicit floor overrides that default exactly as min-h-0 would, while still keeping the
-            panel from collapsing. */}
+        {/* The minimum height stops the buttons jumping, and lets this flex child scroll. */}
         <div className="min-h-[16rem] flex-1 space-y-3 overflow-y-auto px-5 py-3">
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>
           )}
 
-          {/*
-          Narrowing lives inside the panel because this is where the decisions are made - who to
-          send to, who to mark off. It sits above the tabs' content rather than inside Waiting,
-          since the history query is scoped by the same value. Changing it re-runs the preview on
-          its own: `load` already depends on scopeId.
-          */}
+          {/* Above the tab content because it narrows both tabs. */}
           {email.scoped && scopeOptions.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="panel-scope" className="text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -1155,19 +912,9 @@ function SendPanel({
             <p className="py-8 text-center text-sm text-slate-400">Working out recipients…</p>
           ) : (
             <>
-              {/*
-              The list IS the screen. What is being checked here is who qualifies and whether
-              they look right - the template was signed off once and is not re-read every time.
-              So it opens expanded, with no toggle in front of it.
-              */}
+              {/* Opens on the list: who qualifies is what is being checked. */}
               {count === 0 ? (
-                /*
-                Say what an empty list means, not just that it is empty. Every count on this screen
-                is a live query, and candidacy moves between one and the next - a hint sent this
-                morning takes that organiser out of every other hint for a week. Without the second
-                line, a card reading "1 waiting" above an empty panel looks like the screen is
-                broken rather than like the work is done.
-                */
+                /* Say why it is empty: after a card reading 1, a bare empty panel looks broken. */
                 <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-6 text-center">
                   <p className="text-sm text-slate-500">Nobody qualifies for this email right now.</p>
                   <p className="mx-auto mt-1.5 max-w-md text-xs text-slate-400">
@@ -1179,32 +926,15 @@ function SendPanel({
               ) : (
                 <>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    {/*
-                      One line, not three. The 48-hour caveat sits inline because it qualifies the
-                      number and reads as part of it; on its own row it forced Select all onto a
-                      third line and cost twice the height it was worth.
-
-                      "up to" is the point: anyone emailed in the last 48 hours is marked as sent
-                      instead (services/emailQuiet.js), so a send routinely reports fewer than this
-                      and that is not a failure. Deliberately not a second number - the real figure
-                      depends on what is sent BEFORE this, so any count here would be stale the
-                      instant another email went out.
-
-                      What was dropped: "after preferences and opt-outs". True, but it describes
-                      every count on this screen and never changed a decision.
-                    */}
+                    {/* Why they are left out: services/emailQuiet.js. */}
                     <p className="text-sm text-slate-600">
                       <span className="font-medium text-slate-900">{count.toLocaleString()}</span> waiting
                       <span className="ml-2 text-xs text-slate-400">
-                        up to — anyone emailed in the last 48h is marked as sent
+                        anyone emailed in the last 48h is left out until their 48h is up
                       </span>
                     </p>
                     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                      {/* Selects them so they can be MARKED as sent rather than emailed: no point
-                          spending an email on somebody who let the round go by. Marking clears
-                          them out of the list, and what is left is then a plain select-all send.
-                          Replaces the selection rather than adding to it, so it is the same
-                          answer however many times it is pressed. */}
+                      {/* So they can be marked rather than emailed. Replaces the selection. */}
                       {noPickKeys.length > 0 && (
                         <button
                           onClick={() => setSelected(new Set(noPickKeys))}
@@ -1224,12 +954,10 @@ function SendPanel({
                           Select organisers ({organiserKeys.length})
                         </button>
                       )}
-                      {/* A random share of the list, for a day when Resend's 100-a-day limit will
-                          not cover everyone: send to a slice, and the rest are still waiting for
-                          the next run. Random rather than the first N because the list is sorted,
-                          and the top of it would win every time. Replaces the selection like the
-                          buttons beside it. Draws from the LISTED rows only - on a truncated list
-                          that is the first page, not the whole count. */}
+                      {/*
+                      A random share, for a day when Resend's limit will not cover everyone. Random because the top of a
+                      sorted list would win every time. Draws from the listed rows only.
+                      */}
                       {recipients.length > 1 && (
                         <select
                           value=""
@@ -1264,12 +992,7 @@ function SendPanel({
                   </div>
 
                   <div className="max-h-80 overflow-y-auto rounded-lg border border-slate-200">
-                    {/*
-                    table-fixed, not auto. Truncating a cell only works if its column has a width;
-                    on an auto table the max-w cells pushed the table wider than the panel and the
-                    last column scrolled off the right. Widths below are percentages of the panel,
-                    so nothing overflows at any size.
-                    */}
+                    {/* table-fixed, or truncated cells push the table wider than the panel. */}
                     <table className="w-full table-fixed text-left text-sm">
                       <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
@@ -1277,10 +1000,7 @@ function SendPanel({
                           <th className={`px-3 py-1.5 font-semibold ${showCompetition ? 'w-[22%]' : 'w-[30%]'}`}>Name</th>
                           <th className={`px-3 py-1.5 font-semibold ${showCompetition ? 'w-[30%]' : 'w-[44%]'}`}>Email</th>
                           {showCompetition && <th className="w-[26%] px-3 py-1.5 font-semibold">Competition</th>}
-                          {/* Named by the server, which knows which trigger column the service
-                              actually used - "Joined" on a welcome. It falls back to "When"
-                              rather than "Waiting since" because some emails hang off something
-                              still to come, and the column reads both ways. */}
+                          {/* Named by the server, which knows which date it is. */}
                           <th className="px-3 py-1.5 font-semibold">{preview?.since_label ?? 'When'}</th>
                         </tr>
                       </thead>
@@ -1298,12 +1018,7 @@ function SendPanel({
                                 aria-label={`Select ${r.display_name}`}
                               />
                             </td>
-                            {/*
-                            Every cell on one line. Long names and long competition titles were
-                            wrapping, so a list of 17 was twice the height it needed to be and half
-                            of it was whitespace. Truncated with the full text on hover rather than
-                            shrunk, because the name is what the operator scans for.
-                            */}
+                            {/* One line per row, with the full text on hover. */}
                             <td className="truncate px-3 py-1.5 text-slate-800" title={r.display_name}>
                               {/* Has the app, so a push goes with the email. A marker on the name
                                   rather than a column: it qualifies the row, and the table has no
@@ -1349,18 +1064,9 @@ function SendPanel({
                 </>
               )}
 
-              {/*
-              The summary line below appears once something IS ticked. Nothing is shown while
-              nothing is: a whole boxed callout said "tick the people you want, nothing sends until
-              you do", which the disabled "Mark 0 as sent" button beside it already says, and it
-              was the tallest thing on the panel in the resting state.
-              */}
+              {/* Shown only once something is ticked. */}
 
-              {/*
-              The push, on an email that has one. Says how many of the TICKED would get it, since
-              that is who a send reaches - and that it rides on the email: anyone the quiet period
-              holds back gets neither.
-              */}
+              {/* Counts the ticked only, since that is who a send reaches. */}
               {count > 0 && pushAvailable && (
                 <label className="flex items-center gap-2 text-sm text-slate-600">
                   <input
@@ -1413,13 +1119,7 @@ function SendPanel({
                   </div>
                 ))}
 
-              {/*
-              No type-to-confirm. Switching to live is itself the deliberate act, the red panel
-              above states the number, and a second gate on the same screen only reads as noise.
-              The count is still sent as expected_count and the server still refuses a send that
-              has grown since - the guard that matters is the one against a stale number, not
-              against the operator.
-              */}
+              {/* No type-to-confirm: switching to live is the deliberate act, and only ticked rows are sent. */}
             </>
           )}
         </div>
@@ -1495,11 +1195,7 @@ export default function EmailsPage() {
   const [error, setError] = useState('');
   const [open, setOpen] = useState<{ email: OutlineEmail; scopeAll: boolean } | null>(null);
 
-  /*
-  A fresher count for one card, taken from the panel it opened. Set on every platform-wide preview
-  and handed straight back down, so a card cannot go on advertising people the panel has just
-  found do not qualify. A new object per preview, so the same number lands twice.
-  */
+  /* A fresher count for one card, from its panel. A new object each time, so the same number lands twice. */
   const [corrections, setCorrections] = useState<Record<string, { waiting: number; competitions: number | null }>>({});
 
   /* What each card last counted, reported back as it counts. Only used for the ordering below. */
@@ -1521,13 +1217,8 @@ export default function EmailsPage() {
   );
 
   /*
-  EVERY COUNT REORDERS (2026-10-23). It used to be Refresh all only, so a card did not jump under
-  the cursor of whoever had just pressed its own Count. That was the right call while the order was
-  only "most waiting first"; it is now the send order, and a stale send order is the worse failure -
-  sending one email changes another's count through the quiet period.
-
-  Applied once every card has reported at least once, so the first Refresh all still settles in one
-  move. Before that, outline order.
+  Every count reorders the cards, because sending one email changes the others' counts. Applied once
+  every card has reported, so the first load settles in one move.
   */
   const [order, setOrder] = useState<string[]>([]);
   const [pendingSort, setPendingSort] = useState(false);
@@ -1617,12 +1308,7 @@ export default function EmailsPage() {
     if (competitionId !== null) loadCounts(competitionId);
   }, [competitionId, loadCounts]);
 
-  /*
-  Count everything. Ten cards is ten candidate queries at roughly 24ms each - about a quarter of a
-  second, and the same total work as pressing every card's own button. Cheap enough that arriving
-  at the screen and counting the lot is the normal way in; the per-card button is what stops an
-  action on one card paying for the other nine.
-  */
+  /* Count everything. Cheap enough to be the normal way in. */
   const refreshCounts = () => {
     if (REMAINING.length > 0 && competitionId !== null) loadCounts(competitionId);
     loadVolume();
@@ -1647,15 +1333,7 @@ export default function EmailsPage() {
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>
         )}
 
-        {/*
-        THE CONTROL BAR. The three things an operator does on arriving - refresh the numbers, arm
-        or disarm sending, write a broadcast - sit together at the same size, because they are the
-        same kind of decision. Two of them used to be small buttons in the nav bar, which read as
-        chrome rather than as the controls for this screen.
-
-        Colour is carried by the mode strip and the live label alone. A full red panel behind all
-        three made the other two look like part of the warning.
-        */}
+        {/* The three things done on arriving: refresh, arm sending, write a broadcast. */}
         <div className="flex flex-wrap items-stretch gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className={`w-1 shrink-0 ${testMode ? 'bg-amber-400' : 'bg-red-500'}`} />
 
@@ -1681,19 +1359,8 @@ export default function EmailsPage() {
           </div>
 
           {/*
-          TODAY'S BUDGET. On the control bar rather than on a card, because it is not about any one
-          email - it is the constraint every card on this screen is spending, and the question asked
-          before choosing which backlog to send.
-
-          Yesterday sits beside it as the only cheap comparison that means anything: "11" alone says
-          nothing about whether today is busy. Absent entirely if the query failed - a strip reading
-          "0 sent, 100 left" because the server was down is worse than no strip.
-
-          THE HEDGE IS NOW CONDITIONAL. It used to be permanent, because test copies queued nothing
-          and transactional mail was never queued, so the figure was always an upper bound. Both are
-          counted now - deliver() writes a row per provider call to email_send_log - so the hedge
-          drops itself once the log covers a whole day. `logging_covers_today` is false only on the
-          day logging was switched on, whose earlier hours are still counted the old way.
+          Today's budget, which every card spends. Hidden if the query failed: "0 sent" would mislead. The
+          hedge shows only while the log does not cover the whole day.
           */}
           {volume?.today && (
             <div className="flex items-center gap-5 border-slate-200 px-4 py-3 sm:border-l">
@@ -1803,12 +1470,7 @@ export default function EmailsPage() {
           />
         ))}
 
-        {/*
-        The picker and the table below only exist for emails that have not been taken up yet.
-        Every email now has a card, so REMAINING is empty and both disappear - rather than leaving
-        a dropdown that narrows nothing above a table with only headers in it. They come back on
-        their own if an email is ever added to the outline without a card.
-        */}
+        {/* Hidden while every email has a card. */}
         {REMAINING.length > 0 && (
           <>
         {/* Competition picker */}

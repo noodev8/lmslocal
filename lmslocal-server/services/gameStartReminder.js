@@ -2,38 +2,15 @@
 =======================================================================================================================================
 Game Start Reminder Service
 =======================================================================================================================================
-Purpose: The one definition of which organiser is sitting on a competition they could start but
-         have not. Outline row: Organiser | Game | Game Start reminder.
+Purpose: Which organiser could start their competition but has not pressed Ready. UNWIRED since
+         2026-08-14: an organiser idle for a fortnight ignores email, so a dashboard notice suits better.
 
-A fixture-service competition publishes no rounds until the organiser presses Ready. Nothing
-chases them: the competition can sit there indefinitely while batches come and go, and the
-organiser is not necessarily aware that a round is available right now.
-
-Platform-wide rather than competition-scoped, unlike the other reminders. The question this
-answers is "who is stuck?", which is not a question about one competition - the operator wants the
-list, not to go hunting for it a competition at a time.
-
-The eligibility rules, all in findCandidates below:
-  - fixture_service competition (only those have a Ready button; an organiser-managed competition
-    would be told to press something that does not exist)
-  - competition is not COMPLETE
-  - no rounds yet - this is about a first round, never a later one
-  - ready_at IS NULL, so Ready genuinely has not been pressed
-  - created at least REMINDER_AFTER_DAYS ago, so a competition made yesterday is left alone to
-    gather players
-  - nothing sent for this competition in the last COOLDOWN_DAYS
-  - organiser has a real email and has not opted out of organiser.game
-  - AND, last and most important, pressing Ready right now would actually produce a round
-
-That last rule is why there is no hardcoded copy of the start conditions here. It comes from
-getCompetitionStartOutlook, which is what the organiser's own start card reads and which evaluates
-the competition as if Ready had been pressed. Reason: the first-round path in evaluateCompetition
-returns NOT_READY before it checks the gameweek, kickoff and 48-hour lead-time rules, so
-"ready_at IS NULL" alone would happily chase an organiser toward a button that would refuse them.
-
-Nothing guards a backfill here, and nothing needs to. Eligibility is live state - a round is
-available and unclaimed today - so no history can accumulate for this to work through. The three
-welcome emails were the opposite case and had theirs written off as 'skipped' rows in Aug 2026.
+Who qualifies:
+- fixture-service competition, not COMPLETE, no rounds, ready_at NULL
+- created at least REMINDER_AFTER_DAYS ago, nothing sent in the last COOLDOWN_DAYS
+- organiser has a real email, not opted out
+- pressing Ready now WOULD produce a round, per getCompetitionStartOutlook. Without that we would
+  send people to a button that refuses them.
 =======================================================================================================================================
 */
 
@@ -44,33 +21,20 @@ const { getCompetitionStartOutlook } = require('./fixtureService');
 
 const EMAIL_TYPE = 'game_start_reminder';
 
-/*
-How long a competition is left alone before it is chased. Long enough that this reads as "you seem
-to have forgotten" rather than "hurry up" - the organiser may be waiting on players, and that is
-their business.
-*/
+/* Long enough to read as "you seem to have forgotten" rather than "hurry up". */
 const REMINDER_AFTER_DAYS = 14;
 
-/*
-This is a nudge, not a lifecycle email, so the once-ever rule the other four use would waste it:
-an organiser who misses the first one is exactly the organiser worth reminding again. A week is
-long enough that two in a row cannot read as a drip.
-*/
+/* A nudge, so it repeats: whoever missed the first is the one worth reminding. */
 const COOLDOWN_DAYS = 7;
 
 /**
- * The subject line. A function because it carries the competition name, and the tracking row is
- * written before the template is built - the two have to say the same thing.
+ * A function because the tracking row and the template must carry the same subject.
  */
 const subjectFor = (competitionName) => `${competitionName} is ready to start`;
 
 /**
- * Find every organiser who could start a competition today and has not.
- *
- * Two stages, deliberately. The SQL narrows to competitions that are plausibly stuck, then each
- * survivor is put through the real start evaluation. That evaluation needs the staged batch and
- * the competition's round state, so it cannot be expressed as a join - but it runs over a handful
- * of rows, not the whole table.
+ * Find every organiser who could start a competition today and has not. SQL narrows the list, then
+ * each one goes through the real start evaluation, which cannot be written as a join.
  *
  * @returns {Promise<Array>} candidate rows, each carrying everything buildTemplateData needs
  */
@@ -125,15 +89,7 @@ async function findCandidates() {
   const candidates = [];
 
   for (const row of shortlist.rows) {
-    /*
-    The real test, and the one definition of it. getCompetitionStartOutlook evaluates the
-    competition as if Ready had been pressed, so can_start answers exactly "would pressing Ready
-    give this organiser a round right now". If it would not, there is nothing to remind them
-    about - the batch is mid-gameweek, too close to kickoff, or there is no batch at all.
-
-    The pool answers query() the way a client does, and these are reads with no transaction to
-    hold open - the same shim routes/get-competition-start-outlook.js uses.
-    */
+    /* Evaluates the competition as if Ready had been pressed. */
     const outlook = await getCompetitionStartOutlook({ query }, row.competition_id);
     if (!outlook || !outlook.can_start) continue;
 

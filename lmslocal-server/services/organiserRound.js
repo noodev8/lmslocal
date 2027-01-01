@@ -2,95 +2,30 @@
 =======================================================================================================================================
 Organiser Round Report Service
 =======================================================================================================================================
-Purpose: The one definition of the ORGANISER's weekly round email - how the last round went, and
-         who has still to pick in the one that is open. Outline row: Organiser | Game | Organiser
-         round report. email_type 'organiser_round'.
+Purpose: The ORGANISER's weekly round report: how the last round went, then who has still to pick.
+         Both games. One email per competition per round.
 
-Built 2026-09-01. It exists as the CHEAP OPTION. Round Over goes to every player every week and is
-by some distance the biggest sender on the platform; this sends one email per competition to one
-person, and asks them to carry the message the rest of the way - a group chat reaches people our
-email never will. If sending volume ever has to be restrained, this is the email that keeps an
-organiser informed for a fraction of the sends.
+The cheap alternative to mailing every player. Round Over and organiser_nudge overlap it and all
+three stay: Andreas chooses which to run each week (2026-09-01).
 
-WHAT IT IS NOT. It does not replace Round Over, and Round Over is not unwired. Both stay in the
-catalog and Andreas picks which one runs, per week, from the crontab and the admin screen. The
-same is true of organiser_nudge, which overlaps this email's second half almost exactly (decision
-2026-09-01: keep both, choose manually).
+Who qualifies:
+- a round with fixtures locks between REPORT_CUTOFF_HOURS and REPORT_WINDOW_HOURS from now
+- competition not COMPLETE, and at least one non-bot player has still to pick. With nobody to chase
+  it is only a late round report (Andreas, 2026-12-11)
+- organiser has a real email, not already queued for this round, not opted out
 
-TWO HALVES, IN THIS ORDER:
+Timed by the open round's lock, not by results, so the deadline half is never held up. The summary
+covers only the round immediately before, if settled: "highest settled" could report one twice.
 
-  1. HOW THE LAST ROUND WENT - who went out, who is still in, counts exact and names sampled.
-     Competition-wide, not personal: the organiser is being handed something to forward, not told
-     their own result.
-  2. WHO HAS STILL TO PICK in the open round - guests first, then real players, or the news that
-     everybody is in.
-
-The summary leads because that is the order Andreas described it in, and because it is the part
-that reads as news rather than as a chore. Nothing time-critical is buried by that choice: the
-subject line already carries the deadline and the outstanding count, so the inbox view says what
-has to be done before the email is opened at all.
-
-THE TRIGGER IS THE OPEN ROUND'S LOCK, NOT THE LAST ROUND BEING SETTLED (decision, 2026-09-01).
-Round Over waits for results to be in before it says anything, because a player with nothing to do
-next has been sent to a dead end. An organiser is not in that position - they always have a
-deadline coming and players to chase - so keying this to the lock gives a predictable weekly
-cadence and never withholds the time-critical half because the results half is not ready.
-
-Round 1 therefore gets this email with no summary at all, which is correct: there is no previous
-round to report.
-
-THE SUMMARY REPORTS THE IMMEDIATELY PRECEDING ROUND, OR NOTHING. Not "the highest settled round",
-which is the rule Round Over uses. The difference matters here and only here: this email is keyed
-to the open round rather than to a settlement, so "highest settled" would report round 3 twice -
-once when round 4 opened, and again when round 5 opened with round 4's results still not keyed.
-Requiring round_number = open - 1 makes a repeat impossible without reading back what the last
-email said.
-
-The eligibility rules, all in findCandidates below:
-  - competition is not COMPLETE (compared case-insensitively; the column holds upper case)
-  - a round has a lock time, in the future, and within REPORT_WINDOW_HOURS
-  - that round has fixtures
-  - the competition has at least one non-bot player
-  - at least one of them has still to pick (since 2026-12-11, below)
-  - organiser has a real email
-  - nothing already queued for this competition and round
-  - not opted out, per services/emailPreference.js
-
-NOT SENT WHEN EVERYBODY HAS PICKED (2026-12-11, Andreas, both games). The pick list is the only
-half of this email with a deadline; with nobody to chase it is a round report arriving days after
-the round ended. The end of a round already has its email - Round Over - so a late copy of the
-report is not worth a send. The all-picked branches of the subject and template stay: they are
-still what a test send of a full competition shows.
-
-CANNOT PICK (2026-12-13, Andreas, LMS). A player with no unused team in a short round (a cup
-weekend) has nothing to pick - a missed pick whatever happens, docs/allowed-teams.md §6. They are
-not "still to pick": they are out of the outstanding counts, the gate above and the subject, and
-listed on a line of their own saying they cannot pick this round. So a round where everybody else
-has picked sends nothing, as the all-picked rule intends. Same rule as services/organiserNudge.js.
-
-Group Game, for the same reason and at the same accepted cost as organiser_nudge: it is about one
-round of one competition and it carries a deadline. An organiser who switches Game off stops it.
-
-BOTH GAMES since 2026-11-26 (MATCHDAY_SQL, matchdayTemplateData) - docs/matchday.md §9.1.
-Everything above is LMS's half (findLmsCandidates), unchanged.
-
-ONE EMAIL PER COMPETITION PER ROUND, not per organiser. Somebody running two competitions gets
-two, because they are two group chats and two lists of names.
+Players with no team left to pick on a short round are listed separately, not as outstanding
+(Andreas, 2026-12-13; docs/allowed-teams.md §6).
 =======================================================================================================================================
 */
 
 const { query } = require('../database');
 const { notOptedOutSql, groupFor, getOrCreateToken, unsubscribeLinks } = require('./emailPreference');
 const { formatUk, formatUkShort } = require('./dateFormat');
-/*
-Bots carry bot_<name>@lms-guest.com and share the guest domain, so prefix is the only thing that
-separates them from a real guest. Imported rather than restated: services/botPool.js owns what a
-bot is, and services/pickProgress.js takes it from there too. services/organiserNudge.js still
-carries its own copy, which predates the export.
-
-Excluded from every name list and from the denominator both. Left in, a seeded competition would
-report a permanently inflated "still to pick" figure that the organiser can do nothing about.
-*/
+/* Bots are excluded from the names and the denominator: the organiser cannot chase them. */
 const { BOT_EMAIL_LIKE } = require('./botPool');
 const { notArchivedSql } = require('./competitionEngagement');
 const { isLmsSql, isMatchdaySql } = require('./gameType');
@@ -100,83 +35,25 @@ const { hasPickableTeamSql } = require('./allowedTeams');
 const EMAIL_TYPE = 'organiser_round';
 
 /*
-How far ahead of the lock the organiser is told. 36 hours since 2026-11-26; it was 30.
+36 hours, so the organiser has a day to chase.
 
-WHY 36: THE WINDOW MUST BE AT LEAST 24 HOURS WIDE. This email runs once a day, and the 12-hour
-cutoff below takes the last stretch away, so the window is REPORT_WINDOW_HOURS minus
-REPORT_CUTOFF_HOURS wide. At 30 that was 18 hours, so for 6 hours of every day there was a band
-of lock times that no daily run ever reached. With the run at 07:40 GMT, that band was locks between
-13:40 and 19:40: a Saturday 3pm kickoff, locking at 2pm, is 30h20m away on the Friday run (too
-early) and 6h20m on the Saturday run (too late), so it was never reported at all, silently. A
-Friday 8pm lock only got in because the Friday run sits 20 minutes clear of the cutoff. Found
-2026-11-26 checking the first manual sends against the planned crontab.
-
-36 makes the window exactly 24 hours, so every lock is reported on exactly one daily run, whatever
-time the run is. KEEP REPORT_WINDOW_HOURS - REPORT_CUTOFF_HOURS AT 24 OR MORE: moving either number
-alone reopens the gap. The cost is that a Saturday evening lock is now reported on the Friday
-morning, about 36 hours ahead - which suits a report meant to be chased at leisure.
-
-What follows was written for 30, when the window was DELIBERATELY THE SAME NUMBER AS
-services/pickReminder.js so both fired on the same daily morning run for the same round. They now
-usually do, but not always: a lock between 13:40 and 19:40 is reported a day before its reminder.
-
-Andreas's reasoning, 2026-09-01: the whole point of this email is that the organiser chases people
-off-platform, and chasing takes time. Three hours - organiser_nudge's window - is enough to post in
-a group chat and no more. A Saturday 11:30 lock reported at Friday's morning run gives a full day.
-
-READ services/pickReminder.js BEFORE CHANGING THIS. The 30 was not chosen for roundness: it is the
-smallest window that catches a Saturday 11:30 lock on the Friday run rather than at half past nine
-on the Saturday morning, which is the shape most of this season's fixtures are expected to take.
-The floor argument applies here identically - the window must exceed the gap between cron runs, or
-some band of lock times qualifies at no run at all, silently.
-
-WHAT THIS TRADES AGAINST organiser_nudge, stated plainly because it is the reverse of that email's
-design. organiser_nudge waits until after pick_reminder has had its run so it can report what is
-LEFT; this fires alongside pick_reminder, so its number is who has not picked YET and it will be a
-big one, most of the week's stragglers included. That is accepted: this email's job is a weekly
-report the organiser can act on at leisure, not a final call. If a short, near-final list is what
-is wanted on a given week, organiser_nudge is the email to run instead.
+KEEP REPORT_WINDOW_HOURS - REPORT_CUTOFF_HOURS AT 24 OR MORE. This runs daily, and at 18 some lock
+times were never reported at all (found 2026-11-26).
 */
 const REPORT_WINDOW_HOURS = 36;
 
-/*
-And not inside the last 12 hours (2026-10-23). The report's point is a day to chase at leisure;
-offered at 2pm for an 8pm lock, after the player reminders had just gone, it was a stale list
-competing with organiser_nudge, which owns the final 3 hours and reports only what is left. So
-the window is 36h to 12h out - 24 hours wide, which is what lets a daily run catch every lock
-once (see REPORT_WINDOW_HOURS: at 30h to 12h it could not).
-*/
+/* Not in the last 12 hours (2026-10-23): by then it is a stale list, and too late to chase at leisure. */
 const REPORT_CUTOFF_HOURS = 12;
 
-/*
-How many names are listed per outstanding section before it says "and N others". Same number and
-same reasoning as organiserNudge: the list exists to be pasted into a group chat, and forty names
-are pasted nowhere. The full list is a tap away in the app, which is also the only place it is
-still correct by the time they read it.
-*/
+/* The list is meant to be pasted into a group chat, and a wall of names is not. */
 const NAME_CAP = 10;
 
-/*
-How many names the last-round summary shows each way. Counts are always exact; this caps only the
-sample. Matches services/roundOver.js, which shows the same two lists to players - five a side is
-enough to make it read like a competition rather than a report.
-*/
+/* Caps the names only; counts are always exact. */
 const SAMPLE_SIZE = 5;
 
 /*
-The subject, in one place - the tracking row is written before the template is built and the two
-have to say the same thing. emailService.buildOrganiserRoundEmail reads this same function.
-
-Two branches, because "everybody is in" is genuinely good news and a subject reading "0 still to
-pick" makes an organiser open an email to find there is nothing to do.
-
-SHAPED LIKE organiserNudge's, AND THE FIRST BRANCH IS WORD FOR WORD THE SAME. Not an oversight:
-the two facts that must survive a phone's ~40 characters are the NUMBER and the DEADLINE, and
-there is only one good way to order them. The two emails are alternatives rather than a pair -
-Andreas runs one or the other on a given week - so an inbox holding both is not the case being
-designed for.
-
-Safe to state a time because findCandidates requires lock_time to be in the future.
+The number and the deadline go first, because a phone cuts the rest. The all-in branch is only seen
+on a test send.
 */
 const subjectFor = (outstandingCount, lockTime, competitionName) =>
   outstandingCount > 0
@@ -184,12 +61,7 @@ const subjectFor = (outstandingCount, lockTime, competitionName) =>
     : `All picked for ${formatUkShort(lockTime)} — ${competitionName}`;
 
 /**
- * Find every competition whose organiser should get this week's report.
- *
- * No cheap pre-gate, unlike organiserNudge.hasRoundInWindow(). That exists because that email runs
- * hourly through the afternoon and finds nothing on most runs, so the expensive aggregate must not
- * be reached until a deadline is near. This runs once a day and its window is 24 hours wide, so a
- * run that finds nothing is the exception rather than the rule and a gate would buy nothing.
+ * Every LMS competition whose organiser should get this week's report.
  *
  * @param {object} [opts]
  * @param {number} [opts.competition_id] - restrict to one competition, which is what the admin
@@ -228,18 +100,12 @@ async function findLmsCandidates(opts = {}) {
       SELECT
         o.competition_id,
         o.round_id,
-        /*
-        The organiser's own name for this player, not app_user.display_name. This is an
-        organiser-facing list meant for a group chat, and the personal name is the one they set
-        and the one their players answer to - the whole point of the Personal names feature.
-        */
+        /* The organiser's own name for the player, which is what the group chat will recognise. */
         cu.player_display_name     AS display_name,
         (au.email LIKE $4)         AS is_bot,
         /*
-        A guest is anybody on the guest domain who is not a bot, plus the null-address case that
-        routes/get-unpicked-players.js also allows for. They have no login, so they can never pick
-        for themselves and pick_reminder can never reach them - which is what makes them the
-        organiser's own job rather than someone to chase.
+        A guest: on the guest domain and not a bot, or with no address at all. Only the organiser can
+        enter their pick.
         */
         (
           au.email IS NULL
@@ -275,11 +141,7 @@ async function findLmsCandidates(opts = {}) {
         COUNT(*) FILTER (WHERE is_guest AND no_pick)                    AS guest_outstanding_count,
         COUNT(*) FILTER (WHERE NOT is_bot AND NOT is_guest AND no_pick) AS player_outstanding_count,
 
-        /*
-        Names alphabetical, and the whole list rather than the first NAME_CAP: the cap is applied
-        in buildTemplateData so the count and the shown names cannot disagree, and so the stored
-        template_data records who was actually outstanding at send time.
-        */
+        /* The whole list; buildTemplateData applies the cap, so count and names cannot disagree. */
         ARRAY_AGG(display_name ORDER BY display_name)
           FILTER (WHERE is_guest AND no_pick)                           AS guest_names,
         ARRAY_AGG(display_name ORDER BY display_name)
@@ -316,24 +178,10 @@ async function findLmsCandidates(opts = {}) {
       last_round.round_number  AS last_round_number,
 
       /*
-      Who is left, and who went out in that round. Same two questions services/roundOver.js
-      answers for a player, from the same two places and for the same reason: "did they survive?"
-      is competition_user.status, "how did that round go for them?" is player_progress.outcome,
-      and a player with a life left loses and stays in.
+      Who is left, and who went out. Survival is competition_user.status; the round's outcome is
+      player_progress, because a player with a life left loses and stays in.
 
-      Bots are excluded here as they are from the tally above - a seeded competition would
-      otherwise report survivors nobody recognises. Guests are kept: they are real people in the
-      room, they just cannot log in.
-
-      THERE IS NO survivors_count, AND THAT IS DELIBERATE. "Still in after the last round" and
-      "in the open round" are the same set: the only thing that eliminates anybody is a round
-      being processed, and the open round has not locked. So the summary's count is player_count
-      from the tally above - one number with one definition, rather than a second COUNT(*) with
-      the same WHERE clause that a later change could leave disagreeing with itself. Only the
-      NAMES are fetched here, because the tally aggregates the wrong thing for a sample.
-
-      Subqueries rather than joins because they aggregate over different grains; there is one row
-      per competition here, so this is not the N+1 the rule in CLAUDE.md is about.
+      No survivors_count on purpose: it is the same set as player_count until the open round locks.
       */
       (
         SELECT string_agg(x.display_name, ', ')
@@ -381,14 +229,7 @@ async function findLmsCandidates(opts = {}) {
     INNER JOIN competition c ON c.id = t.competition_id
     INNER JOIN app_user u    ON u.id = c.organiser_id
 
-    /*
-    The round IMMEDIATELY BEFORE the open one, and only if every fixture in it has been processed.
-    LEFT JOIN because a competition on round 1, or one whose last round's results are not in yet,
-    still gets the email - it simply carries no summary.
-
-    round_number = open - 1 rather than "the highest settled round" is what stops the same round
-    being reported twice; see the header.
-    */
+    /* LEFT JOIN so round 1, or a round whose results are not in, still gets the email without a summary. */
     LEFT JOIN LATERAL (
       SELECT r.id, r.round_number
       FROM round r
@@ -408,11 +249,7 @@ async function findLmsCandidates(opts = {}) {
       AND u.email != ''
       AND u.email NOT LIKE '%@lms-guest.com'
 
-      /*
-      Once per competition per round, whatever the row's status. This is what makes the sweep safe
-      to run twice, by cron or by hand - the queue row written by the first run is what stops the
-      second.
-      */
+      /* Once per competition per round, whatever the status. This is what makes a second run safe. */
       AND NOT EXISTS (
         SELECT 1
         FROM email_queue eq
@@ -437,13 +274,8 @@ async function findLmsCandidates(opts = {}) {
 }
 
 /*
-Matchday's half (docs/matchday.md §9.1). The same window and the same once-per-competition-per-
-round guard as LMS. "Still to pick" is read as "no prediction at all this round" - the pick
-reminder's rule, so the organiser chases exactly the people the reminder chased. No guest section:
-Matchday has no guests (§6), and bots are LMS-only, so every member is somebody to chase.
-
-The summary half is the round before the open one, when it is fully settled, as for LMS - but
-what it reports is the round's best score and the top of the table, since nobody went out.
+Matchday's half. "Still to pick" means no prediction at all. Matchday has no guests, and nobody
+goes out, so the summary is the best score and the top of the table.
 */
 const MATCHDAY_SQL = `
     WITH open_round AS (
@@ -657,11 +489,7 @@ async function buildTemplateData(candidate) {
 }
 
 /**
- * The template data for an LMS report - unchanged since before Matchday.
- *
- * No extra queries: findCandidates aggregated the names and the summary in the same scan that
- * produced the counts, and fetching them again per candidate would be an N+1 for data already
- * read.
+ * The template data for an LMS report. Names and summary come from findCandidates, avoiding an N+1.
  *
  * @param {object} candidate - a row from findCandidates
  * @returns {Promise<object>} template data, stored on email_queue.template_data
@@ -690,28 +518,17 @@ async function lmsTemplateData(candidate) {
     out_sample
   } = candidate;
 
-  /*
-  Resolved at queue time so the stored template_data is self-contained - a queued email must still
-  render correctly if it is sent later.
-  */
+  /* Resolved at queue time, so a queued email still renders correctly later. */
   const token = await getOrCreateToken(user_id);
   const unsubscribe = token ? unsubscribeLinks(token, groupFor(EMAIL_TYPE)) : null;
 
-  /*
-  The cap applied once, here, so the shown names and the "and N others" count are derived from the
-  same array and cannot contradict each other.
-  */
+  /* Capped once here, so the names and "and N others" cannot contradict each other. */
   const capNames = (names) => {
     const all = names || [];
     return { shown: all.slice(0, NAME_CAP), others: Math.max(0, all.length - NAME_CAP) };
   };
 
-  /*
-  Stamped at queue time and stated in the email, for the same reason as organiserNudge: the
-  outstanding count is a photograph of a moving thing. An organiser reading it an hour later must
-  not be given a bare figure and then find two of the names have already picked - saying when it
-  was true is what keeps the email trustworthy the second and third time they get it.
-  */
+  /* Stated in the email, because some of the people named will have picked by the time it is read. */
   const correct_at = formatUk(new Date(), { hour: 'numeric', minute: '2-digit', hour12: true });
 
   return {
@@ -739,19 +556,12 @@ async function lmsTemplateData(candidate) {
       ...capNames(cannot_pick_names)
     },
 
-    /*
-    Null when there is no settled preceding round - round 1, or results not keyed yet. The template
-    drops the whole summary block on null rather than rendering an empty one, so a missing object
-    and a zero count must not be confused: build it or do not.
-    */
+    /* Null drops the whole summary from the template, which is different from a count of zero. */
     last_round: last_round_number == null ? null : {
       round_number: Number(last_round_number),
       out_count: Number(out_count) || 0,
       out_sample: out_sample || null,
-      /*
-      Names only. The count of survivors is player_count above - see the note in findCandidates
-      for why there is not a second one.
-      */
+      /* Names only: the count is player_count. */
       survivors_sample: survivors_sample || null
     }
   };

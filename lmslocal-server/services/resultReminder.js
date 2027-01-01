@@ -2,31 +2,15 @@
 =======================================================================================================================================
 Result Reminder Service
 =======================================================================================================================================
-Purpose: The one definition of which organiser has a played round they have not settled.
-         Outline row: Organiser | Game | Result reminder.
+Purpose: Which organiser has a played round they have not settled, leaving the competition frozen.
 
-The third of the organiser-managed reminders, and the other half of fixtureReminder. That one
-waits for a round to be settled and chases the next set of fixtures; this one waits for a round to
-be played and NOT settled. A competition in that state is frozen: nobody is eliminated, the next
-round cannot open, and every player is waiting on one person.
+Who qualifies:
+- fixture_service = false; otherwise we supply the results
+- the latest round has an unprocessed fixture, and every kickoff was REMINDER_AFTER_HOURS ago
+- competition not COMPLETE, with at least two active players
+- nothing sent in the last COOLDOWN_DAYS; organiser has a real email, not opted out
 
-The two cannot both fire for the same round - one requires no unprocessed fixtures, the other at
-least one - so an organiser is never chased twice for the same thing.
-
-The eligibility rules, all in findCandidates below:
-  - fixture_service = false. Results for an automated competition arrive with the next push; its
-    organiser has nothing to enter.
-  - the latest round has at least one unprocessed fixture
-  - every kickoff in that round is at least REMINDER_AFTER_HOURS in the past. Kickoff rather than
-    the round's lock time: a result cannot exist until the match has actually been played.
-  - competition is not COMPLETE, and at least two players are still active
-  - nothing sent for this competition in the last COOLDOWN_DAYS
-  - organiser has a real email and has not opted out of organiser.game
-
-Entered-but-not-processed is deliberately still a candidate. RESULTS_READY is a real phase in the
-round state machine - the organiser has typed every result and not pressed Process - and the
-competition is just as frozen as if they had entered nothing. The template says which of the two
-it is; see buildResultReminderEmail.
+Results entered but not processed still qualify: the competition is just as frozen.
 =======================================================================================================================================
 */
 
@@ -38,24 +22,16 @@ const { isLmsSql } = require('./gameType');
 const EMAIL_TYPE = 'result_reminder';
 
 /*
-How long after the last kickoff in the round before the organiser is chased.
-
-Hours rather than days because this is the most time-critical of the three: the competition is
-frozen while it waits. 36 clears a Saturday afternoon round by Sunday evening, which is late
-enough not to arrive while matches are still being played and early enough that the next round is
-not already in doubt.
+From the last kickoff. Clears a Saturday afternoon round by early Monday, without arriving while
+matches are being played.
 */
 const REMINDER_AFTER_HOURS = 36;
 
-/*
-A nudge, not a lifecycle email. An organiser who ignored the first one is exactly the one worth
-reminding again - and a frozen competition stays frozen until somebody acts.
-*/
+/* A nudge, so it repeats: the competition stays frozen until somebody acts. */
 const COOLDOWN_DAYS = 7;
 
 /**
- * The subject line. A function because it carries the competition name, and the tracking row is
- * written before the template is built - the two have to say the same thing.
+ * A function because the tracking row and the template must carry the same subject.
  */
 const subjectFor = (competitionName) => `${competitionName} is waiting on results`;
 
@@ -93,12 +69,8 @@ async function findCandidates() {
       AND u.email NOT LIKE '%@lms-guest.com'
 
     /*
-    The competition's most recent round. LATERAL rather than a join on MAX(round_number) so the
-    fixture aggregates are computed once, for that round only.
-
-    results_entered counts fixtures carrying a result whether or not it has been processed - that
-    is what separates "nothing typed in yet" from "typed in, never processed", which the template
-    says differently.
+    LATERAL, so the aggregates run for the latest round only. results_entered counts results whether
+    or not they are processed.
     */
     INNER JOIN LATERAL (
       SELECT
@@ -194,11 +166,7 @@ async function buildTemplateData(candidate) {
     fixture_count: fixtures,
     results_entered: entered,
     results_outstanding: fixtures - entered,
-    /*
-    Every result typed in and none of it processed. The organiser has done the work and stopped one
-    button short, so the email asks for something different - and telling them to "add your
-    results" would read as if we had not looked.
-    */
+    /* Every result entered, none processed: they are one button short, so the email asks for that. */
     awaiting_processing: fixtures > 0 && entered === fixtures,
     last_kickoff,
     active_player_count: Number(active_player_count) || 0,

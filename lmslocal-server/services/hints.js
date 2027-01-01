@@ -2,32 +2,12 @@
 =======================================================================================================================================
 Hints Service
 =======================================================================================================================================
-Purpose: Occasional training for organisers - one feature, one email, a few days apart.
-         Outline rows: Organiser | Info | Hint - *.
+Purpose: Occasional tips for organisers: one feature, one email. A hint is an entry in HINTS; the
+         query, template and queueing are shared.
 
-HINTS ARE A LIST, NOT AN EMAIL EACH. The list is expected to grow and shrink as the outline is
-edited, so everything that would otherwise be copied per hint - the candidate query, the template,
-the queueing, the guards - is shared, and a hint is an entry in HINTS with a day offset, an
-applicability rule and its copy. Adding one is an entry. Removing one is a deletion.
-
-Each hint keeps its own catalog entry and outline row so the admin screen can send them
-independently and email_queue.email_type stays meaningful per hint. serviceFor(key) returns the
-catalog-shaped service for one of them.
-
-The guards, and why each exists:
-
-  ONCE PER ORGANISER PER HINT, EVER - not per competition. Somebody running four competitions
-  would otherwise be taught the same lesson four times. A hint teaches the person, not the
-  competition; when several of their competitions qualify, the oldest is the one named.
-
-  ONE HINT PER ORGANISER PER WEEK. With three hints at offsets 3, 7 and 14 this rarely bites. With six
-  it would, and retrofitting it after somebody receives three in a morning is much harder than
-  having it from the start.
-
-  APPLICABILITY, per hint. The mid-round hint is meaningless - actively wrong - for an automated
-  competition, whose organiser never enters a result at all.
-
-There is no backfill guard and no cooldown beyond the above: a hint is sent once and never again.
+- Once per organiser per hint, ever, not per competition: a hint teaches the person.
+- One hint per organiser per week, so several never land together.
+- Each hint has an applicability rule, since some advice is impossible for some competitions.
 =======================================================================================================================================
 */
 
@@ -41,18 +21,11 @@ const { isLmsSql, isMatchdaySql } = require('./gameType');
 const HINT_SPACING_DAYS = 7;
 
 /*
-The hints themselves.
+matchday: true lets Matchday competitions qualify. Off until the copy and the page it links to have
+been checked against Matchday.
 
-`matchday: true` lets a Matchday competition qualify too (2026-11-26). Off by default, so a hint
-is LMS-only until someone has checked its copy and the page it links to against Matchday.
-promote_competition is on since 2026-12-01: Matchday has its own Promote page (messages, images,
-QR, join link - everything the copy names), and the copy names no game. Before that it was off
-because the only Promote page was LMS-worded (picks, "unlucky pick").
-update_scores_mid_round_tip stays off: it is for organiser-run results, which Matchday never has.
-
-`extraSql` is ANDed into the candidate query and may only reference `c` (competition). Keep it to
-things that decide whether the advice is POSSIBLE for that organiser - not whether it is useful,
-which is a judgement the email itself can make in a sentence.
+extraSql may only reference c (competition), and should decide whether the advice is POSSIBLE, not
+whether it is useful.
 */
 const HINTS = {
   promote_competition: {
@@ -62,12 +35,7 @@ const HINTS = {
     extraSql: null,
     subject: 'Getting players into your competition',
     heading: 'There is a page that writes your invites for you',
-    /*
-    Everything named here exists on /game/[id]/promote today. Deliberately does NOT mention
-    broadcasting a message to members: Broadcast from Organiser was dropped rather than deferred
-    (see the OUTLINE in lmslocal-admin's Emails screen), so there is nothing to teach, and a hint teaching a feature that does
-    not exist is worse than no hint at all.
-    */
+    /* Name only what exists on /game/[id]/promote. Broadcasting to members was dropped, so leave it out. */
     body: [
       'Getting people to join is the hardest part of running a competition, and it is the part we can actually help with.',
       'Your competition has a Promote page with ready-made WhatsApp messages you can edit and copy, an image for Facebook or Instagram, a QR code for a poster behind the bar, and your join link ready to paste anywhere.',
@@ -79,11 +47,7 @@ const HINTS = {
 
   update_scores_mid_round_tip: {
     afterDays: 7,
-    /*
-    Manual competitions only, and only once they have fixtures to enter results against. An
-    automated competition refuses organiser result entry outright (AUTOMATED_COMPETITION), and at
-    day 7 plenty of competitions are still in SETUP with nothing to practise on.
-    */
+    /* Only organisers who enter their own results, and only once there are fixtures to enter them against. */
     extraSql: `
       c.fixture_service = false
       AND EXISTS (
@@ -107,19 +71,13 @@ const HINTS = {
     afterDays: 14,
     // True of every competition in either game, and it links to the dashboard.
     matchday: true,
-    /*
-    No extraSql: this is true of every competition and every account, automated or not, and of the
-    organiser as a player in their own competition.
-    */
+    /* True of every competition, so no extraSql. */
     extraSql: null,
     subject: 'You can change your name, and what you call each competition',
     heading: 'Two names you can set for yourself',
     /*
-    Both features exist for everyone in a competition, organisers included - the organiser plays in
-    their own. Written to the organiser as a player, because that is who receives hints.
-
-    The second one is easy to confuse with renaming the competition for real, which an organiser
-    can also do, so the copy says outright that nobody else sees it.
+    Written to the organiser as a player. The second tip is easily confused with really renaming the
+    competition, so the copy says nobody else sees it.
     */
     body: [
       'The name you play under does not have to be the same everywhere. You can set a different one for each competition you are in - the name the pub knows you by is not always the one the office does.',
@@ -142,10 +100,7 @@ const HINT_TYPES = Object.keys(HINTS);
 const subjectFor = (hintKey) => HINTS[hintKey]?.subject || 'A tip for your competition';
 
 /**
- * Find every organiser due one particular hint.
- *
- * DISTINCT ON collapses to one row per organiser: the guard is once per PERSON, so a query
- * returning three of their competitions would queue three copies of the same lesson.
+ * Find every organiser due one particular hint. DISTINCT ON because the guard is once per person.
  *
  * @param {string} hintKey
  * @returns {Promise<Array>} candidate rows
@@ -227,11 +182,7 @@ async function buildTemplateData(candidate) {
     user_display_name,
     competition_id,
     competition_name,
-    /*
-    The copy is resolved here, at queue time, rather than looked up when the email is built. A
-    queued hint then renders as it was written even if the list is edited in between - the same
-    reason the unsubscribe link is stored rather than rebuilt.
-    */
+    /* Stored at queue time, so editing the list does not change an email already queued. */
     hint_key,
     heading: hint.heading,
     body: hint.body,
@@ -279,9 +230,6 @@ async function queueCandidate(candidate) {
 
 /**
  * The catalog-shaped service for one hint.
- *
- * The catalog wants an object with findCandidates/buildTemplateData/queueCandidate per email type;
- * hints share all three, so this binds the key and hands back that shape.
  *
  * @param {string} hintKey
  * @returns {{findCandidates: Function, buildTemplateData: Function, queueCandidate: Function, EMAIL_TYPE: string}}

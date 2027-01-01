@@ -3,21 +3,9 @@
 API Route: admin/preview-email
 =======================================================================================================================================
 Method: POST
-Purpose: Show the operator exactly who an email would go to and what it would look like, without
-         sending or queuing anything.
+Purpose: Shows who an email would go to and what it would look like, without sending or queuing.
 
-The recipient list and the HTML both come from services/emailCatalog.js - the same findCandidates
-and the same build function the send uses. Nothing here re-implements either, so a preview showing
-three recipients cannot be followed by a send that mails five.
-
-The rendered sample is built for the FIRST candidate. Every recipient gets a different name, and
-a pick reminder has different fixtures struck through, so there is no single "the" email - the
-preview is a representative one, and the response says whose it is.
-
-competition_id is OPTIONAL everywhere. On a scoped email it narrows the preview to one competition;
-omitted, the preview spans all of them, which is how the focus card answers "who is waiting for
-this email" rather than "who is waiting in the competition I happened to pick". Platform-wide
-emails (Join LMS, News) have no competition and ignore it either way.
+The sample is the FIRST candidate's copy; every recipient's differs.
 =======================================================================================================================================
 Request Payload:
 {
@@ -93,18 +81,7 @@ const SINCE_COLUMNS = [
   'created_at'
 ];
 
-/*
-Where the chain above picks the wrong one for an email.
-
-created_comp candidates carry BOTH starts_at and created_at, and the chain reached starts_at first
-- so the column showed round 1's lock time and read "in 7 hours", the only forward-pointing date on
-a screen where every other row answers "how long has this been waiting". This column exists for the
-send-versus-mark judgement, and for a once-ever email that judgement is whether the competition is
-fresh or from January, which only created_at answers.
-
-Display only. `since` is built here and read by one table cell; nothing about sending, queueing or
-the template sees it.
-*/
+/* created_comp carries both starts_at and created_at, and the column must say how long it has waited. */
 const SINCE_OVERRIDES = {
   created_comp: 'created_at'
 };
@@ -118,21 +95,7 @@ const sinceOf = (candidate, emailType) => {
   return column ? candidate[column] : null;
 };
 
-/*
-What to head that column with, per email. "When" said nothing: the same word sat over a deadline
-that has not arrived, a competition that ended weeks ago and the moment somebody signed up, and
-"in 7 hours" under it on Welcome Created Comp read as nonsense - it is round 1's lock time, when
-joining closes.
-
-Keyed by email type rather than by the column above, because the column cannot tell you the
-wording. join_lms and empty_comp both hang off a created_at, but one is a person signing up and
-the other a competition being made, and "Created" is only right for the second.
-
-Named here rather than on the admin screen's OUTLINE so the heading sits beside the value it
-heads. A label held on the screen would be a second place describing what this route chose.
-
-Anything absent falls back to "When".
-*/
+/* The heading for that column, per email. Absent means "When". */
 const SINCE_LABELS = {
   pick_reminder: 'Locks',                     // round 1 lock time, ahead: "in 31 hours"
   results: 'Settled',                         // when the round was settled
@@ -150,17 +113,9 @@ const SINCE_LABELS = {
 };
 
 /*
-How many addresses come back. Enough to sanity-check a list, short of dumping the user base.
-
-Two caps, because the two kinds of email ask different questions. On a SCOPED email the list IS
-the job - ticking reaches only what is listed, so a cap below the number waiting makes picking
-recipients impossible, and these are bounded by a competition's membership even when previewed
-across all of them. On a platform-wide email it is a sanity check, and the honest answer could be
-the whole user base.
-
-Keyed on entry.scoped, the email TYPE, not on whether a competition was passed: a round over
-preview across every competition is still a list of players to tick, and capping that one at 50
-was the same trap by another route.
+On a scoped email the list is what the operator ticks, so a low cap would make people unreachable.
+On a platform-wide one it is only a sanity check. Keyed on the email type, not on whether a
+competition was passed.
 */
 const MAX_LISTED = 50;
 const MAX_LISTED_SCOPED = 1000;
@@ -187,17 +142,10 @@ router.post('/', verifyAdminToken, async (req, res) => {
       });
     }
 
-    /*
-    competition_id is optional now, for scoped emails too: omitting it previews across every
-    competition. `scoped` says whether the picker applies at all, not that a value is required -
-    every scoped service already carries `AND ($n::int IS NULL OR c.id = $n)` for exactly this.
-    */
+    /* Omitting competition_id previews across every competition. */
     const scopeId = entry.scoped && Number.isInteger(competition_id) ? competition_id : null;
 
-    /*
-    Less the quiet period, so the list and count are who a live send would email - the same number
-    as the card, and the one send-emails checks expected_count against.
-    */
+    /* Less the quiet period, so this is who a send would email. */
     const candidates = wouldSend(
       entry,
       await entry.service.findCandidates(scopeId ? { competition_id: scopeId } : {}),
@@ -218,22 +166,10 @@ router.post('/', verifyAdminToken, async (req, res) => {
       });
     }
 
-    /*
-    Who has the app, for an email that pushes with it. One query over every candidate, not just the
-    listed ones, so app_count is true of the whole send. Null - not empty - on every other email, so
-    the screen can tell "nobody has the app" from "this email has no push".
-    */
+    /* Over every candidate, not just those listed. Null, not empty, when the email has no push. */
     const withApp = entry.push ? await usersWithApp(candidates.map((c) => c.user_id)) : null;
 
-    /*
-    Build the sample from real data rather than a fixture. buildTemplateData writes nothing -
-    it only reads the round's fixtures and the player's own past picks - so this is safe to run
-    on a preview.
-
-    Skipped when include_sample is false, which is what the admin screen asks for: once a
-    template has been signed off, re-rendering it on every preview is work nobody looks at, and
-    a test send is the way to see it again. The recipient list is the thing being checked.
-    */
+    /* From real data: buildTemplateData writes nothing. */
     let sample = null;
     if (include_sample !== false) {
       const first = candidates[0];
@@ -253,49 +189,18 @@ router.post('/', verifyAdminToken, async (req, res) => {
         user_id: c.user_id,
         email: c.user_email,
         display_name: c.user_display_name,
-        /*
-        The competition is what makes a recipient identifiable when the preview spans all of them:
-        the same person legitimately appears once per competition they joined, and mark-as-sent
-        matches on the PAIR for that reason.
-        */
+        /* Needed to identify a recipient: the same person can appear once per competition. */
         competition_id: c.competition_id ?? null,
         competition_name: c.competition_name ?? null,
-        /*
-        When this candidate became one - a join for a welcome, a creation for created_comp, the
-        moment a round settled for fixture_reminder, the last kickoff for result_reminder. It is
-        how the operator tells a fresh candidate from one that has been waiting, which is the
-        judgement behind send-versus-mark and behind whether a nudge is overdue.
-
-        Each is the clock the organiser's players are actually watching: not when we noticed, but
-        when the thing they are waiting on happened.
-
-        lock_time (pick_reminder) and starts_at point FORWARD - a deadline that has not arrived.
-        The screen renders those as "in 31 hours" rather than an elapsed time; see relativeTime()
-        there, which reads both directions for this reason. On a pick reminder that countdown is
-        the single most useful thing on the row: it is how long the player has left.
-
-        Services name the column for their own trigger, so take whichever is present. They do not
-        collide today - each candidate row carries exactly one of these - and a service adding a
-        new trigger column just adds itself to this list.
-        */
+        /* When this candidate became one, or the deadline ahead of them on a pick reminder. */
         since: sinceOf(c, email_type),
         // Present only on round-based emails; null on the platform-wide ones.
         round_number: c.round_number ?? null,
-        /*
-        Whether this player let the round go by without picking - the same 'NO-PICK' row the
-        template reads for its own wording, surfaced so the operator can leave them out. NULL,
-        not false, on every email that has no pick behind it, so the screen can tell "did not
-        pick" from "this email does not know".
-        */
+        /* NULL, not false, when the email has no pick behind it. */
         missed_pick: c.chosen_team === undefined || c.chosen_team === null
           ? null
           : c.chosen_team === 'NO-PICK',
-        /*
-        Whether this recipient runs the competition. NULL, not false, on emails whose service does
-        not answer the question - the same convention as missed_pick above, so the screen can tell
-        "not the organiser" from "this email does not know" and only offers the filter when there
-        is a real answer.
-        */
+        /* NULL, not false, when the service does not say. */
         is_organiser: c.is_organiser === undefined || c.is_organiser === null
           ? null
           : c.is_organiser === true,

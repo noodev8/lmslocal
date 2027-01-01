@@ -2,29 +2,13 @@
 =======================================================================================================================================
 Created Competition Service
 =======================================================================================================================================
-Purpose: The one definition of which organiser should be told their competition is set up, and how
-         that email is built. Outline row: Organiser | Welcome | Created Comp.
+Purpose: Tells an organiser their competition is set up. Once per competition.
 
-Sent once per competition, to the person who created it. Competition-scoped, so the admin screen's
-picker chooses which one - there is exactly one recipient per press.
+Its job is to be found in an inbox a week later, so the invite code and join link are the content.
+It leads with round 1's date when there is one; otherwise it explains the Ready button.
 
-Nothing in routes/create-competition.js triggers this. Sending is operator-driven from the admin
-Emails screen like every other comms email.
-
-The eligibility rules, all in findCandidates below:
-  - organiser has a real email (guest and bot accounts both use @lms-guest.com)
-  - no created_comp already queued for this competition, whatever its status
-  - not opted out of organiser.welcome, per services/emailPreference.js
-
-The email branches on whether round 1 already exists. It normally does:
-a fixture-service competition is created against a calendar block and gets its first round in the
-same transaction, so the date - and the fact that joining closes on it - is the lead. Only a
-competition still waiting on the Ready button gets the older "press Ready" copy.
-
-What the email is FOR (decision, 2026-08-11): it arrives seconds after the organiser has seen the
-same confirmation on screen, so repeating that screen would waste it. Its job is to be findable in
-an inbox a week later, when they are standing in the pub trying to get people in - so the invite
-code and join link are the content, framed as the thing to forward.
+Who qualifies: organiser with a real email, not already queued for this competition, created
+recently, not opted out.
 =======================================================================================================================================
 */
 
@@ -37,27 +21,11 @@ const { isLmsSql, isMatchdaySql } = require('./gameType');
 const EMAIL_TYPE = 'created_comp';
 
 /*
-No backfill - and it is now DATA rather than a date in code. Retired 2026-08-14, with Join LMS
-and Join Comp.
-
-The rule is unchanged: no competition that already existed when this was wired ever gets it.
-"You have created a competition" about one set up in June is a bad email whoever receives it.
-
-What changed is the enforcement. A CUTOFF constant here ('2026-08-11T16:45:00Z') excluded anything
-created before it - the same job as marking as sent, done by date, permanently, and invisibly, so
-the count on the admin card had a filter behind it nobody could see.
-
-The 16 competitions it was hiding were written off explicitly instead
-(db/mark-comp-welcome-backlogs-skipped.sql, run once), and the once-ever guard below does the
-whole job on its own. Written regardless of opt-out, since a preference reversed later would
-otherwise resurrect a months-old email.
+No backfill: competitions that predate this email were written off as 'skipped' rows (2026-08-14),
+so the once-ever guard covers them.
 */
 
-/*
-The subject is a constant because the tracking row is written before the template is built and the
-two have to say the same thing. It carries the competition name, so unlike Join LMS's it is a
-function rather than a string.
-*/
+/* A function because the tracking row and the template must carry the same subject. */
 const subjectFor = (competitionName) => `${competitionName} is ready to share`;
 
 /**
@@ -83,14 +51,7 @@ async function findCandidates(opts = {}) {
       c.game_type,
       c.created_at,
 
-      /*
-      Round 1's deadline, when there is one. A competition created against a calendar block has
-      round 1 from the moment it exists (docs/competition-start.md), so this is normally set and
-      the email leads with the date instead of telling them to press Ready.
-
-      Round 1 specifically, not the earliest open round: this email is about the start, and the
-      lock time that matters is the one joining closes on.
-      */
+      /* Round 1 specifically: its lock is when joining closes. */
       (SELECT r.lock_time FROM round r
         WHERE r.competition_id = c.id AND r.round_number = 1) AS starts_at
 
@@ -107,10 +68,7 @@ async function findCandidates(opts = {}) {
     -- in Aug 2026 can never come back. This one clause is the whole no-backfill rule now.
     -- Archived competitions get no email at all. See notArchivedSql.
     WHERE ${notArchivedSql('c')}
-      /*
-      Both games since 2026-11-26: the copy is game-neutral bar one phrase, which the template
-      switches on game_type. Named game by game, so a third game stays out until it is checked.
-      */
+      /* Named game by game, so a third game stays out until its copy is checked. */
       AND (${isLmsSql('c')} OR ${isMatchdaySql('c')})
       -- Backstop against a cleared email_queue - see WELCOME_MAX_AGE_DAYS.
       AND c.created_at > NOW() - ($3 || ' days')::interval
@@ -150,10 +108,7 @@ async function buildTemplateData(candidate) {
     game_type
   } = candidate;
 
-  /*
-  Resolved at queue time so the stored template_data is self-contained - a queued email must still
-  render correctly if it is sent later.
-  */
+  /* Resolved at queue time, so a queued email still renders correctly later. */
   const token = await getOrCreateToken(user_id);
   const unsubscribe = token ? unsubscribeLinks(token, groupFor(EMAIL_TYPE)) : null;
 
@@ -166,27 +121,13 @@ async function buildTemplateData(candidate) {
     competition_name,
     invite_code,
     /*
-    Whether to include the "press Ready" step. Only fixture-service competitions have that button,
-    and the column is fixed at creation (update-competition ignores it - see CLAUDE.md), so this
-    cannot go stale between queueing and sending.
-
-    Only reached when starts_at is null. A competition that already has round 1 does not need
-    Ready at all - the gate in services/fixtureService.js is skipped once a round exists - so
-    telling that organiser to press it would send them looking for a button that is not there.
+    Whether to include the "press Ready" step. Only fixture-service competitions with no round 1 have
+    that button.
     */
     fixture_service: !!fixture_service,
-    /*
-    When round 1 kicks off, which is also when joining closes. Resolved at queue time like
-    everything else here, so the stored template_data renders on its own later. A provisional
-    lock can move when the block is confirmed, so a row left pending for days could name a stale
-    time. Accepted: the admin screen queues and sends in one pass, and resolving at send time
-    instead would break the preview, which renders from the stored template_data.
-    */
+    /* A provisional lock can move after queueing. Accepted: the admin screen queues and sends in one pass. */
     starts_at: starts_at || null,
-    /*
-    Matchday only. Left off an LMS row on purpose, so an LMS email's stored data - and so the
-    email - is exactly what it was before Matchday.
-    */
+    /* Left off an LMS row, so its stored data is unchanged from before Matchday. */
     ...(game_type === 'matchday' ? { game_type } : {}),
     user_id
   };

@@ -3,52 +3,14 @@
 API Route: admin/send-emails
 =======================================================================================================================================
 Method: POST
-Purpose: Send one outline email to everyone who qualifies for it, from the admin Emails screen.
-         Operator-driven - there is no schedule behind this.
+Purpose: Sends an email to everyone who qualifies, or to the named recipients among them.
 
-Which emails can be sent, and the service and template behind each, come from
-services/emailCatalog.js.
-
-competition_id is OPTIONAL, including on scoped emails: omit it and the send covers everyone who
-qualifies anywhere. `scoped` means the picker APPLIES to this email, not that a value is required.
-That is deliberate - the destination is a cron, which cannot pick a competition either.
-
-`recipients` narrows a send to named people, intersected with the live candidates rather than
-replacing them. It exists so a ticked row means the same thing to this route as it does to
-mark-emails-sent; the cron passes none and behaves exactly as before.
-
-MAGIC SEND applies to a live send from this button exactly as it does to the cron - both go
-through sendToAll. Anyone emailed in the last 48 hours is marked as sent rather than emailed, so
-sent_count is routinely lower than candidate_count and that is not a failure. Note what this button
-does NOT get: the crontab's ordering. Priority here is whatever the operator presses first, so a
-Round Over sent at 2pm takes the collisions from anything sent that evening.
-
-The one exception, and it is the catalog's rather than this route's: an entry carrying
-`quietExempt` is never suppressed by the quiet period, from here or from the cron. organiser_nudge
-and pick_reminder are the two - see services/emailQuiet.js. For that email skipped_count below is always 0, so
-sent_count and candidate_count should agree.
-
-Two modes, and they are deliberately not the same code path:
-
-  test_mode true  - builds ONE email for the first candidate and sends it to the test address.
-                    Nothing is queued and nothing is recorded against a player.
-  test_mode false - queues every candidate, then sends each one, updating email_queue and
-                    email_tracking as it goes.
-
-Test mode must not queue. Candidacy excludes anyone with a row already in email_queue for that
-round, so a test run that queued would make every one of those players permanently ineligible
-for the real send that follows - the operator would test, see it work, press send for real and
-reach nobody.
-
-test_mode defaults to TRUE when the field is absent. A caller that forgets it gets the harmless
-outcome rather than a live send to the whole competition.
-
-PUSH (2026-11-27). With push true, on an email whose catalog entry carries `push` (pick_reminder
-only, so far), everyone whose email is SENT in this press also gets a push notification if they
-have the app - services/emailPush.js. Nobody else does: held by the quiet period, failed, or not
-ticked means no push either. In test mode the push goes to the signed-in admin's own phone, built
-from the same candidate as the test email, and nothing is written. Defaults to FALSE, unlike
-test_mode's safe default - an omitted field must never put something on a player's lock screen.
+- competition_id is optional even on scoped emails: omitted means everywhere.
+- recipients can only narrow the qualifying list, never add to it. The admin screen always sends it.
+- Anyone in the quiet period is marked as sent, not emailed: services/emailQuiet.js.
+- test_mode defaults to TRUE: one copy to the test address, nothing queued, because a queue row
+  would make those people ineligible for the real send.
+- push defaults to FALSE and follows a sent email. In test mode it goes to the admin's own phone.
 =======================================================================================================================================
 Request Payload:
 {
@@ -127,11 +89,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
       });
     }
 
-    /*
-    Optional now, for scoped emails too: omitting it sends to everyone who qualifies anywhere.
-    `scoped` says whether the picker applies, not that a value is required. This is the shape a
-    cron needs - it cannot pick a competition either.
-    */
+    /* Omitted means everyone who qualifies anywhere. */
     const scopeId = entry.scoped && Number.isInteger(competition_id) ? competition_id : null;
 
     // Absent means test. Only an explicit false goes live.
@@ -143,21 +101,8 @@ router.post('/', verifyAdminToken, async (req, res) => {
     const candidates = await entry.service.findCandidates(scopeId ? { competition_id: scopeId } : {});
 
     /*
-    Optional narrowing to specific people, matched on user_id AND competition_id - the same pair
-    mark-emails-sent uses, because the same person legitimately appears once per competition when
-    a scoped email is scanned across all of them.
-
-    This exists so that ticking a row means the SAME thing for both buttons on the screen. Before
-    it, Send ignored the ticks while Mark honoured them, silently, under one shared column of
-    checkboxes - so marking one person and sending to the rest worked in one order and emailed
-    everybody in the other.
-
-    Filtering AFTER findCandidates rather than instead of it is what keeps that safe: eligibility
-    is still derived here, so a stale tick for somebody who has since been sent to, unsubscribed
-    or been marked cannot put them back in. The list can only ever narrow the qualifying set.
-
-    The cron passes nothing and is unaffected - its contract stays "send this email to whoever
-    qualifies".
+    Matched on user_id AND competition_id, because one person can be waiting once per competition.
+    Applied after findCandidates, so a stale tick cannot bring back someone who no longer qualifies.
     */
     let targets = candidates;
 
@@ -167,17 +112,8 @@ router.post('/', verifyAdminToken, async (req, res) => {
     }
 
     /*
-    The count is the guard on a live send to EVERYONE: the number the operator was looking at has
-    to still be the number. Somebody joining between the preview and the press is normal; a send
-    bigger than the one reviewed is not. Same rule as broadcast.js and as mark-emails-sent.
-
-    Skipped when an explicit list was given - that list is its own statement of who, and it has
-    already been intersected with the live candidates above. Test mode is exempt too: it sends one
-    email to the test address whatever the count is.
-
-    The screen shows who would actually be emailed (services/emailQuiet.js wouldSend), so that is
-    the number compared - not the full candidate list, which still goes to sendToAll so the held
-    are marked as sent exactly as before.
+    With no list, the count the operator reviewed must still be right. Compared with who would actually
+    be emailed, which is what the screen shows.
     */
     if (!testMode && !Array.isArray(recipients) && Number.isInteger(expected_count)) {
       const onScreen = wouldSend(entry, candidates, await findRecentlyEmailed()).length;
@@ -212,11 +148,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
 
       const result = await sendTest(entry, first);
 
-      /*
-      The test push goes to whoever is signed in to admin - their own phone, not the test email
-      address's owner, because a phone cannot be addressed by an email. Sent even when the test email
-      failed: they are separate checks, and the operator learns more from one working than neither.
-      */
+      /* To the signed-in admin's phone. Sent even if the test email failed: they are separate checks. */
       let pushNote = '';
       let pushCounts = {};
       if (withPush) {
@@ -259,11 +191,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
     // ===============================================================================
     // LIVE MODE - queue everyone, then send
     // ===============================================================================
-    /*
-    No cap from this caller. The operator has seen the count and confirmed it through
-    expected_count above, so truncating the send they just approved would be the surprise, not the
-    safeguard. The cron passes one because nobody is watching it.
-    */
+    /* No cap: the operator has already confirmed the number. */
     const {
       sent: sentCount,
       failed: failedCount,
@@ -272,12 +200,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
       push_failed: pushFailedCount
     } = await sendToAll(entry, targets, { push: withPush });
 
-    /*
-    skipped_count is magic send: people who were emailed inside the last 48 hours and have been
-    marked as sent instead. Reported rather than folded into sent_count, because the two are not
-    the same event and the operator watching a count of 40 turn into "Sent 6" needs the other 34
-    accounted for on the same line or it reads as a failure.
-    */
+    /* Reported separately, or a send to fewer people than expected looks like a failure. */
     return res.json({
       return_code: 'SUCCESS',
       test_mode: false,

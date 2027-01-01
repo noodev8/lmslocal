@@ -3,53 +3,19 @@
 API Route: admin/get-email-history
 =======================================================================================================================================
 Method: POST
-Purpose: What has actually happened for one email over the LAST SEVEN DAYS - who it went to, when,
-         and what became of the rows that did not go. The other half of the Emails screen, which
-         until now could only answer "who is still waiting".
+Purpose: What happened to one email over the last seven days: who it went to, when, and what became
+         of the rows that did not go.
 
-WHY THIS EXISTS, AND WHY IT MATTERS MORE ONCE THE CRON IS IN
+  sent        Resend accepted it
+  failed      tried and refused; kept so it is not silently retried
+  suppressed  the recipient had unsubscribed
+  skipped     marked as sent without sending; the reason is on template_data
+  expired     stopped being true between queueing and sending
+  pending     queued, not yet sent
 
-Today an operator presses send and reads the result line, so the record of what went out is a
-sentence on a screen that is gone on the next refresh. A cron sends with nobody watching, and the
-only question afterwards is this one: did it go, to whom, and when. `waiting` cannot answer it -
-a candidate DROPS OUT of that count the moment it is dealt with, so a healthy zero and an email
-that never ran look identical.
-
-email_queue IS the record. Every path writes a row - sent, failed, suppressed by an unsubscribe,
-skipped by the operator - so this route is a plain read of it rather than a second store that
-could disagree.
-
-WHAT THE STATUSES MEAN
-
-  sent        Resend accepted it. sent_at is when.
-  failed      We tried and it did not go. error_message says why, and the row is deliberately left
-              rather than deleted so it is not silently retried.
-  suppressed  deliver() refused it at send time - the recipient had unsubscribed.
-  skipped     The operator's decision. Nothing was built and nothing was attempted; the reason is
-              on template_data.
-  expired     The email stopped being TRUE between queueing and draining - a pick reminder whose
-              round has since locked. Nobody decided anything; see services/emailExpiry.js.
-  pending     Still queued, not yet drained.
-
-NOT email_tracking, deliberately. Its sent_at DEFAULTS to insert time, so it is stamped on mail
-that never went - which is how nine stale rows once all carried a timestamp. email_queue.status is
-the only column that means "this actually left".
-
-Opens and clicks are NOT reported. email_tracking carries the columns, but nothing populates them:
-there is no Resend webhook on this platform, so all 328 rows read zero. A column of permanent
-zeros beside real numbers reads as "nobody opens our email" rather than "we do not measure it".
-
-SEVEN DAYS, FIXED, WITH NO WAY TO ASK FOR MORE
-
-This is the operational window - "is this email running, and did last night's send go" - and it
-matches SENT_WINDOW_DAYS on the card, so the number on the card and the list behind it cannot
-disagree. Anything older is a database question and the db/query.js scripts are the right tool for
-it; a screen that can page back through a year needs paging, dates and archive semantics to be
-honest about what it is showing, and none of that helps with the question this answers.
-
-email_type is accepted as free text rather than checked against the catalog. History outlives
-wiring - a retired email's rows are exactly the ones somebody wants to look at later - and reading
-rows that do not exist is harmless.
+Read from email_queue, not email_tracking, whose sent_at is set even on mail that never went. Opens
+and clicks are not reported because nothing records them. email_type is not checked against the
+catalog, so a retired email's history stays readable.
 =======================================================================================================================================
 Request Payload:
 {
@@ -112,11 +78,7 @@ const { logApiCall } = require('../../utils/apiLogger');
 
 const router = express.Router();
 
-/*
-How far back this looks, fixed and not a parameter. Deliberately the same 7 days as
-SENT_WINDOW_DAYS in get-email-targets, so the "sent" number on the card and the list behind it are
-answering the same question over the same period. Older than this is a database question.
-*/
+/* Keep equal to SENT_WINDOW_DAYS in get-email-targets, so the card's count and this list agree. */
 const WINDOW_DAYS = 7;
 
 // Enough to scroll a real send without pulling the whole queue into a browser.
@@ -158,14 +120,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
     const statusFilter = status || null;
     const rowLimit = Math.min(Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_LIMIT, MAX_LIMIT);
 
-    /*
-    The totals ignore the status filter on purpose: they are what the filter is chosen FROM, so
-    filtering them would empty every tab but the one already open. They respect the window, like
-    everything else here - a chip counting rows the list cannot show would be a trap.
-
-    The window is applied to the same COALESCE the rows are ordered and dated by, so a row is in
-    the window on exactly the timestamp the screen displays for it.
-    */
+    /* Totals ignore the status filter, because they are what the filter is chosen from. */
     const totalsResult = await query(`
       SELECT status, COUNT(*)::int AS count
       FROM email_queue
@@ -179,13 +134,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
     const total = totalsResult.rows.reduce((sum, r) => sum + r.count, 0);
     const matching = statusFilter ? (totals[statusFilter] || 0) : total;
 
-    /*
-    Ordered by when the thing HAPPENED, not when the row was written. A queued row can sit for days
-    before it is drained, so created_at would interleave a send from this morning below one from
-    last week. COALESCE picks whichever column the status actually fills - and it is the same
-    expression the `at` field returns, so the order the operator sees is the order they are sorted
-    by.
-    */
+    /* By when it happened, not when the row was written: a queued row can sit for days. */
     const rows = await query(`
       SELECT
         eq.id,
@@ -194,16 +143,7 @@ router.post('/', verifyAdminToken, async (req, res) => {
         u.display_name,
         eq.competition_id,
         c.name AS competition_name,
-        /*
-        The name as it was when the email went out, already denormalised onto template_data by
-        every service that has a competition. No new column: a second stored copy of the same fact
-        is exactly what this codebase has had to undo three times.
-
-        It is what makes a deleted competition legible - the join finds nothing, but the email
-        genuinely named "LMS Comp" and somebody asking about it a month later needs that word.
-        Also survives a rename, though the live name is preferred when there is one, since that is
-        what an operator will be searching for today.
-        */
+        /* The name as the email carried it, so a deleted competition is still legible. */
         eq.template_data->>'competition_name' AS competition_name_at_send,
         r.round_number,
         eq.status,

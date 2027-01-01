@@ -2,41 +2,13 @@
 =======================================================================================================================================
 Game Complete Service
 =======================================================================================================================================
-Purpose: The one definition of who is told a competition has finished, and how it finished.
-         Outline row: Player | Game | Game complete.
-         Since 2026-11-26 it covers Matchday too (MATCHDAY_SQL, matchdayTemplateData), still one
-         email per competition - docs/matchday.md §9.1. Everything below about outcomes and
-         survivors is LMS's half (findLmsCandidates), unchanged.
+Purpose: Tells everyone who took part that a competition has finished, and how. Both games.
 
-Goes to everyone who took part, winners and eliminated alike - somebody knocked out in round 2
-still wants to know who won. Scoped to one competition, unlike the organiser reminders: this is
-about a named competition and its players, so the operator picks it.
+Who qualifies: every member with a real email, winner or eliminated, of a competition that became
+COMPLETE recently. Once ever per player per competition, not opted out.
 
-The eligibility rules, all in findCandidates below:
-  - competition status is COMPLETE
-  - every competition_user row with a real email, whatever their status
-  - once ever, per player per competition. A lifecycle email, not a nudge, so no cooldown.
-  - guests and bots fall out on the @lms-guest.com address check
-  - has not opted out of player.game
-
-THE OUTCOME IS DERIVED, NOT STORED. Survivors are the rows still 'active' once the competition is
-COMPLETE, and the count is the whole story:
-
-  1 survivor   - a winner, named
-  0 survivors  - nobody left; everyone went out in the same round. This is real and not an edge
-                 case invented here: competition 161 finished with all 21 of its players 'out'.
-  2+ survivors - a draw as well, and the SAME message as 0, word for word. Nobody is named and
-                 no win is awarded: the competition ended without settling one, and what that
-                 means is the organiser's to decide, not ours to announce.
-
-A winner-shaped template alone would have been wrong, which is why "either a winner or a draw" is
-the right framing.
-
-Organisers are ordinary players in this query. An organiser's competition_user row is a real
-playing row - 168's organiser survived and won with six picks, 161's went out with two - so
-'active' means survivor with no special-casing, and an organiser who wins is named like anyone
-else. That is deliberately different from the player COUNTS in the organiser reminders, which
-exclude the organiser because there "players" means "other people".
+LMS outcome is the number of players still active: 1 is a named winner; 0 or 2+ is a draw with
+nobody named, because what that means is the organiser's to decide.
 =======================================================================================================================================
 */
 
@@ -50,13 +22,8 @@ const { getRecentMatchdayTable } = require('./matchdayTable');
 const EMAIL_TYPE = 'game_complete';
 
 /**
- * The subject line. A function because it carries the competition name, and the tracking row is
- * written before the template is built - the two have to say the same thing.
- *
- * The result is in the subject because it is the news. "X has finished" is what an inbox ignores;
- * there is nothing to spoil, since the email exists to tell them. It varies per recipient the
- * same way the headline does, and for the same reason - a winner should not read their own win
- * in the third person. Pass no outcome and it falls back to the plain form.
+ * The result is in the subject because it is the news, and a winner should not read their own win in
+ * the third person. No outcome gives the plain form.
  *
  * @param {string} competitionName
  * @param {object} [outcome] - { survivor_count, winner_names, recipient_survived }
@@ -74,8 +41,7 @@ const subjectFor = (competitionName, outcome = null) => {
 };
 
 /**
- * Matchday's subject (docs/matchday.md §2 and §5.3). Unlike LMS, a tie at the top is a SHARED WIN
- * with named winners rather than a draw that names nobody, so the shared case says so.
+ * Matchday's subject. A tie at the top is a shared win with names, not a draw (docs/matchday.md §5.3).
  *
  * @param {string} competitionName
  * @param {object} [outcome] - { winner_names, winner_count, recipient_won }
@@ -95,14 +61,7 @@ const subjectForData = (data) => (data.game_type === 'matchday'
   : subjectFor(data.competition_name, data));
 
 /**
- * The push notification that goes WITH this email, for someone who has the app (2026-11-27).
- *
- * THE EMAIL IS THE MASTER. services/emailPush.js sends it only when this email was sent. Title is
- * the subject, which already carries the result ("You won X"); body is the sentence under the
- * email's headline, from the template's own function. The tap opens the competition's page
- * (`type: game_complete` takes the app's default), where the final standings are.
- *
- * No round: this email is about a competition, and its email_queue row carries round_id NULL too.
+ * The push that goes with this email, in the email's own words. No round: this is about a competition.
  *
  * @param {object} templateData - as built by buildTemplateData
  * @returns {{type: string, title: string, body: string, data: object, record: object}}
@@ -118,11 +77,7 @@ function pushFor(templateData) {
 }
 
 /**
- * Find everyone who should be told their competition has finished.
- *
- * One query. The outcome columns are the same for every row of a given competition, which is
- * deliberate - working them out per recipient would be the N+1 the standards forbid, and they are
- * cheap aggregates over one competition's membership.
+ * Everyone who should be told their LMS competition has finished.
  *
  * @param {object} [opts]
  * @param {number} [opts.competition_id] - restrict to one competition. Omit to scan them all.
@@ -146,12 +101,7 @@ async function findLmsCandidates(opts = {}) {
         WHERE s.competition_id = c.id AND s.status = 'active'
       ) AS survivor_count,
 
-      /*
-      When it actually finished - the moment the last result was processed, not the last round's
-      lock time, because a round locks when picking closes and can sit unsettled for days after.
-      Not used by the template: it drives the "waiting since" column on the admin screen, which is
-      how the operator tells a competition that ended yesterday from one that ended in the spring.
-      */
+      /* When the last result was processed, not the last lock: a round can sit unsettled for days. */
       (
         SELECT MAX(f.processed)
         FROM fixture f
@@ -171,12 +121,7 @@ async function findLmsCandidates(opts = {}) {
         SELECT MAX(r.round_number) FROM round r WHERE r.competition_id = c.id
       ) AS rounds_played,
 
-      /*
-      How far this recipient got - the one per-recipient column, correlated on cu.user_id rather
-      than aggregated over the competition. player_progress records a missed pick as a LOSE row
-      with chosen_team 'NO-PICK', so both ways out are covered, and MAX takes the last one for
-      competitions played with more than one life. NULL for a survivor.
-      */
+      /* The round this recipient went out in. A missed pick is a LOSE row too. NULL for a survivor. */
       (
         SELECT MAX(pp.round_number)
         FROM player_progress pp
@@ -199,21 +144,14 @@ async function findLmsCandidates(opts = {}) {
     WHERE UPPER(c.status) = 'COMPLETE'
 
       /*
-      Finished recently - see GAME_COMPLETE_WINDOW_DAYS. competition has no completed_at, so the last
-      result recorded stands in for when it finished: the competition completes when that round
-      is processed. Without this, a pruned email_queue resends to every player of every finished
-      competition ever.
+      There is no completed_at, so the last result stands in. Without this, pruning email_queue would
+      resend to every player of every finished competition.
       */
       AND (
         SELECT MAX(pp.created_at) FROM player_progress pp WHERE pp.competition_id = c.id
       ) > NOW() - ($3 || ' days')::interval
 
-      /*
-      Archived competitions get no email, and this one is the case that was argued over:
-      game_complete is once-ever, so archiving before it goes suppresses the players' result
-      permanently. Andreas's call, 2026-09-04, and the right one - archiving has a reason
-      behind it that this code cannot see, and un-archiving is one click. See notArchivedSql.
-      */
+      /* Archiving before this goes costs the players their result for good. Andreas's call, 2026-09-04. */
       AND ${notArchivedSql('c')}
       -- Last Man Standing's copy: no other game receives it. See isLmsSql.
       AND ${isLmsSql('c')}
@@ -239,13 +177,8 @@ async function findLmsCandidates(opts = {}) {
 }
 
 /*
-Matchday's half (docs/matchday.md §5.3, §9.1). Every member is told, once ever, when the
-competition completes - which for Matchday is the push that settles round end_value. The same
-window as LMS, measured from the last result processed, since Matchday has no player_progress.
-
-The outcome is not in this query: it is the table, and the table is derived in one place,
-services/matchdayTable.js (§4.2). Who won is position 1 there, so a tie on total, wins and
-predictions made is a shared win with every name - which is also how completeMatchday decided it.
+Matchday's half. The outcome is not here: it comes from services/matchdayTable.js, the one place
+the table is derived.
 */
 const MATCHDAY_SQL = `
     SELECT
@@ -296,11 +229,8 @@ const MATCHDAY_SQL = `
 `;
 
 /**
- * Everyone who should be told a competition has finished, in either game.
- *
- * ONE EMAIL PER COMPETITION, not per person - unlike the pick reminder and Round Over
- * (docs/matchday.md §9.1). A competition finishes once, so two endings for one person landing
- * inside the same 48 hours is rare, and an ending is worth its own email when it happens.
+ * Everyone who should be told a competition has finished, in either game. One email per competition,
+ * not per person: two endings inside 48 hours are rare (docs/matchday.md §9.1).
  *
  * @param {object} [opts]
  * @param {number} [opts.competition_id] - restrict to one competition. Omit to scan them all.
@@ -354,10 +284,7 @@ async function matchdayTemplateData(candidate) {
       ? winners.map((w) => w.display_name).join(', ').replace(/, ([^,]*)$/, ' and $1')
       : null,
     winning_total: winners.length ? winners[0].total : null,
-    /*
-    Matched on user_id, never on name - two players can share a display name, and congratulating
-    the wrong one is the worst thing this email could do (the same rule as LMS's recipient_survived).
-    */
+    /* By user_id, never by name: two players can share one. */
     recipient_won: winners.some((w) => w.user_id === user_id),
 
     position: mine ? mine.position : null,
@@ -421,19 +348,11 @@ async function lmsTemplateData(candidate) {
     survivor_count: survivors,
     // Null when nobody survived, which the template reads as the no-winner ending.
     winner_names: winner_names || null,
-    /*
-    Whether this recipient is one of the survivors. Decides between "you won" and "{name} won it",
-    and it is read off their own membership row rather than matched on name - two players can
-    share a display name, and congratulating the wrong one is the worst thing this email could do.
-    */
+    /* From their own membership row, never by name: two players can share one. */
     recipient_survived: user_status === 'active',
     player_count: Number(player_count) || 0,
     rounds_played: Number(rounds_played) || 0,
-    /*
-    The round this recipient went out in, null if they are still standing. Gated on their own
-    membership row for the same reason recipient_survived is: a survivor must never be told they
-    went out, whatever stray progress rows exist.
-    */
+    /* Gated on their membership, so a survivor is never told they went out. */
     eliminated_round: user_status === 'active' ? null : (Number(eliminated_round) || null),
     user_id
   };

@@ -64,7 +64,8 @@ exists — query `information_schema`. Table names are singular (`app_user`, not
 - `const { query, transaction } = require('../database');` — never the pool directly.
   Parameterised SQL only. No N+1: join or batch.
 - Log through `utils/apiLogger.js` as surrounding routes do.
-- Comments explain **why**, not what.
+- Comments explain **why**, not what, in a line or two. Don't describe what other files do: it goes
+  out of date. History belongs in git.
 - Secrets come from `.env` (both `lmslocal-server/` and `lmslocal-web/` have one). The repo is
   public: no credentials in tracked files. Say so if a new env var is needed.
 - JWT payload stays `user_id`, `email`, `display_name`; fetch anything else from the DB.
@@ -116,8 +117,8 @@ exists — query `information_schema`. Table names are singular (`app_user`, not
 - What we send, and its priority, is the `OUTLINE` in
   `lmslocal-admin/src/app/dashboard/emails/page.tsx`. Which emails are wired is
   `services/emailCatalog.js` — adding one is a catalog entry plus a service.
-- Each email's eligibility and reasoning live in its service's header and `findCandidates`;
-  record rule changes there with the date and the why. `services/pickReminder.js` is the shape
+- Each email's eligibility rules live in its service's header and `findCandidates`; when a rule
+  changes, update it there with the date and a one-line why. `services/pickReminder.js` is the shape
   to copy.
 - Every candidate query composes `notOptedOutSql()` (`emailPreference.js`), and every
   competition email also `notArchivedSql()` (`competitionEngagement.js`) and the guard for the
